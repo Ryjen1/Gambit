@@ -1,0 +1,19 @@
+{
+  "tool": "get_my_bets_summary",
+  "args": {},
+  "secrets": { "LIMITLESS_API_KEY": "fixture-not-a-limitless-key", "LIMITLESS_API_SECRET": "AA==" },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET", "host": "api.limitless.exchange", "path": "/portfolio/positions",
+        "headers": { "accept": "*/*", "lmts-api-key": "fixture-not-a-limitless-key", "content-type": null },
+        "header_signed_by": "LIMITLESS_API_SECRET"
+      },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": { "clob": { "positions": [] }, "amm": [] }
+      }
+    }
+  ],
+  "expect": { "error": "upstream_shape" }
+}

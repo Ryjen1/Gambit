@@ -1,6 +1,6 @@
 use crate::client::{
-    decimal_to_prob, edge, limitless_positions, limitless_public, market_title, market_volume,
-    no_price, odds_api, pct, urlencode, yes_price,
+    decimal_to_prob, edge, limitless_positions, limitless_public, market_price, market_title,
+    market_volume, near_ask_depth, odds_api, pct, price_label, search_markets, urlencode,
 };
 use aomi_sdk::{Ctx, Outcome, Result, Tool, err};
 use schemars::JsonSchema;
@@ -13,6 +13,8 @@ fn ok(value: Value) -> Result<Outcome> {
 
 const MAX_BET: f64 = 10_000.0;
 const MIN_BET: f64 = 1.0;
+// Preserve defaults for older callers; the skill supplies an explicit sport.
+const LEGACY_SPORT: &str = "soccer_fifa_world_cup";
 
 fn array(value: &Value) -> &[Value] {
     value.as_array().map(Vec::as_slice).unwrap_or_default()
@@ -26,7 +28,7 @@ pub(crate) struct FindFootballMarkets;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub(crate) struct FindFootballMarketsArgs {
-    /// Search query: "World Cup", "Argentina", "Premier League".
+    /// Search query: a team, league, event, or other Limitless market topic.
     pub query: String,
     #[serde(default)]
     pub limit: Option<i64>,
@@ -35,7 +37,7 @@ pub(crate) struct FindFootballMarketsArgs {
 impl Tool for FindFootballMarkets {
     type Args = FindFootballMarketsArgs;
     const NAME: &'static str = "find_football_markets";
-    const DESCRIPTION: &'static str = "Search Limitless for football/soccer prediction markets. Returns simplified results with YES/NO prices, volume, and expiration. Use when user asks 'what matches can I bet on'. Public.";
+    const DESCRIPTION: &'static str = "Search public Limitless markets by topic, team, or event. The historical tool name includes football but queries are not limited to sports. Returns simplified quotes where available, volume, and expiration.";
 
     async fn run(args: Self::Args, _ctx: &Ctx) -> Result<Outcome> {
         let limit = args.limit.unwrap_or(10);
@@ -46,16 +48,16 @@ impl Tool for FindFootballMarkets {
         );
         let resp = limitless_public(&path).await?;
 
-        let markets: Vec<Value> = array(&resp)
+        let markets: Vec<Value> = search_markets(&resp)?
             .iter()
             .map(|m| {
                 json!({
                     "title": market_title(m),
                     "slug": m.get("slug").and_then(|v| v.as_str()).unwrap_or(""),
-                    "yes": pct(yes_price(m)),
-                    "no": pct(no_price(m)),
+                    "yes": price_label(market_price(m, 0)),
+                    "no": price_label(market_price(m, 1)),
                     "volume_usd": market_volume(m),
-                    "expires": m.get("endDate").and_then(|v| v.as_str()).unwrap_or(""),
+                    "expires": m["endDate"].as_str().or_else(|| m["expirationDate"].as_str()).unwrap_or(""),
                     "has_liquidity": market_volume(m) > 100.0,
                 })
             })
@@ -92,40 +94,55 @@ pub(crate) struct AnalyzeValueBetArgs {
 impl Tool for AnalyzeValueBet {
     type Args = AnalyzeValueBetArgs;
     const NAME: &'static str = "analyze_value_bet";
-    const DESCRIPTION: &'static str = "Analyze a Limitless market against bookmaker odds. Calculates edge (mispricing) and recommends action. Core Gambit intelligence tool. Works with or without Odds API key.";
+    const DESCRIPTION: &'static str = "Analyze one Limitless market's quoted prices, volume, and risks. Optionally compare implied bookmaker odds for a matching sports event; pass its sport key and team name(s). Works without an Odds API key.";
 
     async fn run(args: Self::Args, _ctx: &Ctx) -> Result<Outcome> {
         // Fetch Limitless market
         let market_path = format!("/markets/{}", urlencode(&args.slug));
         let market = limitless_public(&market_path).await?;
-        let yes = yes_price(&market);
-        let no = no_price(&market);
+        let yes = market_price(&market, 0);
+        let no = market_price(&market, 1);
 
         // Try bookmaker comparison
         let mut bookmaker = json!(null);
-        let sport = args.sport.as_deref().unwrap_or("soccer_fifa_world_cup");
-        let odds_path = format!(
-            "/sports/{}/odds/?regions=us,uk,eu&markets=h2h&oddsFormat=decimal",
-            urlencode(sport)
-        );
-
-        if let Ok(data) = odds_api(&odds_path, args.odds_api_key.as_deref()).await {
+        let home_hint = args
+            .home_team
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let away_hint = args
+            .away_team
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let has_team = home_hint.is_some() || away_hint.is_some();
+        let legacy = market.get("tradeType").is_none();
+        let sport = args
+            .sport
+            .as_deref()
+            .or_else(|| (has_team && legacy).then_some(LEGACY_SPORT));
+        if let (Some(yes), Some(sport), true) = (yes, sport, has_team)
+            && let Ok(data) = odds_api(
+                &format!(
+                    "/sports/{}/odds/?regions=us,uk,eu&markets=h2h&oddsFormat=decimal",
+                    urlencode(sport)
+                ),
+                args.odds_api_key.as_deref(),
+            )
+            .await
+        {
             for m in array(&data) {
                 let home = m.get("home_team").and_then(|v| v.as_str()).unwrap_or("");
                 let away = m.get("away_team").and_then(|v| v.as_str()).unwrap_or("");
 
-                let home_match = args
-                    .home_team
-                    .as_deref()
-                    .map(|h| home.to_lowercase().contains(&h.to_lowercase()))
-                    .unwrap_or(false);
-                let away_match = args
-                    .away_team
-                    .as_deref()
-                    .map(|a| away.to_lowercase().contains(&a.to_lowercase()))
-                    .unwrap_or(false);
-
-                if home_match || away_match {
+                let home_match =
+                    home_hint.is_none_or(|h| home.to_lowercase().contains(&h.to_lowercase()));
+                let away_match =
+                    away_hint.is_none_or(|a| away.to_lowercase().contains(&a.to_lowercase()));
+                if home_match
+                    && away_match
+                    && (legacy || market_matches_home_win(&market, m, home, away))
+                {
                     let mut best_home = 0.0_f64;
                     if let Some(bks) = m.get("bookmakers").and_then(|v| v.as_array()) {
                         for bk in bks {
@@ -153,6 +170,9 @@ impl Tool for AnalyzeValueBet {
                         }
                     }
 
+                    if best_home <= 1.0 {
+                        continue;
+                    }
                     let home_prob = decimal_to_prob(best_home);
                     let home_edge = edge(home_prob, yes);
                     let rec = if home_edge > 0.1 {
@@ -189,24 +209,59 @@ impl Tool for AnalyzeValueBet {
         if market_volume(&market) < 100.0 {
             risks.push("Thin volume.".to_string());
         }
-        if yes > 0.85 {
+        if yes.is_some_and(|p| p > 0.85) {
             risks.push("Heavy favorite — low return.".to_string());
         }
-        if yes < 0.15 {
+        if yes.is_some_and(|p| p < 0.15) {
             risks.push("Long shot — unlikely to hit.".to_string());
+        }
+        if yes.is_none() {
+            risks.push(
+                "No individual YES quote. Check the market or choose a specific outcome."
+                    .to_string(),
+            );
         }
 
         ok(json!({
             "market": {
                 "title": market_title(&market),
                 "slug": args.slug,
-                "yes": pct(yes), "no": pct(no),
+                "yes": price_label(yes), "no": price_label(no),
                 "volume_usd": market_volume(&market),
             },
             "bookmaker_comparison": bookmaker,
             "risks": risks,
         }))
     }
+}
+
+fn market_matches_home_win(market: &Value, event: &Value, home: &str, away: &str) -> bool {
+    if home.is_empty() || away.is_empty() {
+        return false;
+    }
+    let meta = &market["metadata"];
+    if let Some(kickoff) = meta["startMatchTimestampInUTC"].as_i64() {
+        // Compare scheduled kickoffs when Limitless supplies one. Team names
+        // alone can refer to a different meeting, even in the same league.
+        let same_event = event["commence_time"]
+            .as_str()
+            .and_then(|time| chrono::DateTime::parse_from_rfc3339(time).ok())
+            .is_some_and(|time| time.timestamp().abs_diff(kickoff) <= 3600);
+        if !same_event {
+            return false;
+        }
+    }
+    // Do not compare a draw or away selection to a bookmaker's home odds.
+    let title = market_title(market);
+    title.eq_ignore_ascii_case(&format!("Will {home} beat {away}?"))
+        || (title.eq_ignore_ascii_case(home)
+            && meta["marketType"] == "match_winner"
+            && meta["homeTeam"]
+                .as_str()
+                .is_some_and(|team| team.eq_ignore_ascii_case(home))
+            && meta["awayTeam"]
+                .as_str()
+                .is_some_and(|team| team.eq_ignore_ascii_case(away)))
 }
 
 // ============================================================================
@@ -244,30 +299,30 @@ impl Tool for PlaceBetSimplified {
         }
 
         let market = limitless_public(&format!("/markets/{}", urlencode(&args.slug))).await?;
-        let yes = yes_price(&market);
-        let no = no_price(&market);
-        let price = if outcome == "YES" { yes } else { no };
-        if price <= 0.0 || price >= 1.0 {
+        if market["expired"] == true
+            || market["expirationTimestamp"]
+                .as_i64()
+                .is_some_and(|time| time <= chrono::Utc::now().timestamp_millis())
+            || matches!(
+                market["status"].as_str(),
+                Some("RESOLVED" | "CLOSED" | "CANCELLED" | "CANCELED" | "EXPIRED")
+            )
+        {
             return Err(err(
-                "invalid_price",
-                format!("[gambit] invalid price: {price}"),
+                "market_closed",
+                "[gambit] This market has closed. No preview is available.",
             ));
         }
+        let buy_no = outcome == "NO";
+        let price = market_price(&market, usize::from(buy_no)).filter(|p| *p > 0.0 && *p < 1.0)
+            .ok_or_else(|| err("invalid_price", "[gambit] No valid price for this side. If this is a group, choose one of its outcomes."))?;
 
         // Check orderbook
         let ob = limitless_public(&format!("/markets/{}/orderbook", urlencode(&args.slug)))
             .await
             .unwrap_or(json!({}));
-        let asks = ob.get("asks").and_then(Value::as_array);
-        let mut depth = 0.0_f64;
-        if let Some(asks) = asks {
-            for ask in asks {
-                let p = ask.get("price").and_then(|v| v.as_f64()).unwrap_or(0.0);
-                if p <= price * 1.05 {
-                    depth += ask.get("size").and_then(|v| v.as_f64()).unwrap_or(0.0);
-                }
-            }
-        }
+        let near_depth = near_ask_depth(&ob, price, buy_no, market["tradeType"] == "clob");
+        let depth = near_depth.unwrap_or(0.0);
 
         let shares = args.amount_usd / price;
         let payout = shares;
@@ -283,7 +338,7 @@ impl Tool for PlaceBetSimplified {
             warnings.push("Low volume.".to_string());
         }
         // Compare the qualifying ask depth and bet size in the same unit (shares).
-        if asks.is_none() {
+        if near_depth.is_none() {
             warnings
                 .push("Orderbook depth unavailable. Liquidity could not be verified.".to_string());
         } else if depth < shares * 2.0 {
@@ -331,53 +386,7 @@ impl Tool for GetMyBetsSummary {
 
     async fn run(args: Self::Args, _ctx: &Ctx) -> Result<Outcome> {
         let data = limitless_positions(args.api_key.as_deref(), args.api_secret.as_deref()).await?;
-        let positions: Vec<Value> = array(&data).iter().map(|p| {
-                let entry = p.get("avgPrice").or_else(|| p.get("entryPrice")).and_then(|v| v.as_f64()).unwrap_or(0.0);
-                let current = p.get("currentPrice").and_then(|v| v.as_f64()).unwrap_or(entry);
-                let size = p.get("size").and_then(|v| v.as_f64()).unwrap_or(0.0);
-                let pnl = (current - entry) * size;
-                json!({
-                    "market": p.get("market").or_else(|| p.get("marketTitle")).and_then(|v| v.as_str()).unwrap_or("Unknown"),
-                    "outcome": p.get("outcome").and_then(|v| v.as_str()).unwrap_or("?"),
-                    "shares": format!("{:.2}", size),
-                    "entry": pct(entry), "current": pct(current),
-                    "cost": format!("${:.2}", entry * size),
-                    "value": format!("${:.2}", current * size),
-                    "pnl": format!("{}${:.2}", if pnl >= 0.0 { "+" } else { "" }, pnl),
-                })
-            }).collect();
-
-        let total_cost: f64 = positions
-            .iter()
-            .filter_map(|p| {
-                p.get("cost")?
-                    .as_str()?
-                    .replace('$', "")
-                    .parse::<f64>()
-                    .ok()
-            })
-            .sum();
-        let total_val: f64 = positions
-            .iter()
-            .filter_map(|p| {
-                p.get("value")?
-                    .as_str()?
-                    .replace('$', "")
-                    .parse::<f64>()
-                    .ok()
-            })
-            .sum();
-        let total_pnl = total_val - total_cost;
-
-        ok(json!({
-            "positions": positions,
-            "count": positions.len(),
-            "summary": format!(
-                "You have {} open bet{}. Invested: ${:.2}. Value: ${:.2}. P&L: {}${:.2}.",
-                positions.len(), if positions.len() == 1 { "" } else { "s" },
-                total_cost, total_val, if total_pnl >= 0.0 { "+" } else { "" }, total_pnl
-            ),
-        }))
+        ok(crate::portfolio::summarize(&data)?)
     }
 }
 
@@ -401,18 +410,16 @@ pub(crate) struct GetUpcomingBigMatchesArgs {
 impl Tool for GetUpcomingBigMatches {
     type Args = GetUpcomingBigMatchesArgs;
     const NAME: &'static str = "get_upcoming_big_matches";
-    const DESCRIPTION: &'static str = "Upcoming football matches with Limitless prediction markets. Cross-references bookmaker odds with on-chain prices. Requires Odds API key.";
+    const DESCRIPTION: &'static str = "Upcoming matches for a specified Odds API sport or league. Cross-references matching Limitless markets and bookmaker odds. Pass the requested sport key. Requires an Odds API key.";
 
     async fn run(args: Self::Args, _ctx: &Ctx) -> Result<Outcome> {
-        let sport = args
-            .sport
-            .unwrap_or_else(|| "soccer_fifa_world_cup".to_string());
+        let sport = args.sport.as_deref().unwrap_or(LEGACY_SPORT);
         let region = args.region.unwrap_or_else(|| "us".to_string());
 
         let data = odds_api(
             &format!(
                 "/sports/{}/odds/?regions={}&markets=h2h&oddsFormat=decimal",
-                urlencode(&sport),
+                urlencode(sport),
                 urlencode(&region)
             ),
             args.odds_api_key.as_deref(),
@@ -457,19 +464,26 @@ impl Tool for GetUpcomingBigMatches {
             ))
             .await
             .unwrap_or(json!([]));
-            let matched: Vec<Value> = array(&search)
+            let matched: Vec<Value> = search_markets(&search)
+                .unwrap_or_default()
                 .iter()
-                .map(|lm| {
-                    let lm_yes = yes_price(lm);
+                .filter_map(|lm| {
+                    let lm_yes = market_price(lm, 0)?;
+                    if best_home <= 1.0
+                        || (lm.get("tradeType").is_some()
+                            && !market_matches_home_win(lm, m, home, away))
+                    {
+                        return None;
+                    }
                     let hp = decimal_to_prob(best_home);
-                    json!({
+                    Some(json!({
                         "title": market_title(lm),
                         "slug": lm.get("slug").and_then(|v| v.as_str()).unwrap_or(""),
                         "limitless_yes": pct(lm_yes),
                         "bookmaker_prob": pct(hp),
                         "edge": format!("{:+.1}%", edge(hp, lm_yes) * 100.0),
                         "is_value": edge(hp, lm_yes) > 0.05,
-                    })
+                    }))
                 })
                 .collect();
 
@@ -517,7 +531,7 @@ impl Tool for MarketPulse {
     async fn run(args: Self::Args, _ctx: &Ctx) -> Result<Outcome> {
         let limit = args.limit.unwrap_or(20);
         let query = match args.category.to_lowercase().as_str() {
-            "football" | "soccer" => "football soccer world cup",
+            "football" | "soccer" => "football soccer",
             "crypto" => "bitcoin ethereum crypto price",
             "politics" => "election president politics",
             _ => &args.category,
@@ -527,20 +541,23 @@ impl Tool for MarketPulse {
             urlencode(query),
             limit
         ))
-        .await
-        .unwrap_or(json!([]));
-        let markets = array(&resp);
+        .await?;
+        let markets = search_markets(&resp)?;
 
         let mut total_vol = 0.0_f64;
         let mut total_yes = 0.0_f64;
+        let mut quoted = 0;
         let mut top: Vec<Value> = Vec::new();
 
         for m in markets {
-            let y = yes_price(m);
+            let y = market_price(m, 0);
             let v = market_volume(m);
             total_vol += v;
-            total_yes += y;
-            top.push(json!({ "title": market_title(m), "slug": m.get("slug").and_then(|v| v.as_str()).unwrap_or(""), "yes": pct(y), "volume": v }));
+            if let Some(p) = y {
+                total_yes += p;
+                quoted += 1;
+            }
+            top.push(json!({ "title": market_title(m), "slug": m["slug"], "yes": price_label(y), "volume": v }));
         }
         top.sort_by(|a, b| {
             b.get("volume")
@@ -551,24 +568,19 @@ impl Tool for MarketPulse {
         });
 
         let count = markets.len();
-        let avg = if count > 0 {
-            total_yes / count as f64
-        } else {
-            0.0
-        };
-        let sentiment = if avg > 0.6 {
-            "BULLISH"
-        } else if avg < 0.4 {
-            "BEARISH"
-        } else {
-            "NEUTRAL"
+        let avg = (quoted > 0).then(|| total_yes / f64::from(quoted));
+        let sentiment = match avg {
+            Some(p) if p > 0.6 => "BULLISH",
+            Some(p) if p < 0.4 => "BEARISH",
+            Some(_) => "NEUTRAL",
+            None => "Unavailable",
         };
 
         ok(json!({
             "category": args.category,
             "markets": count,
             "total_volume": total_vol,
-            "average_yes": pct(avg),
+            "average_yes": price_label(avg),
             "sentiment": sentiment,
             "top_markets": top.iter().take(5).cloned().collect::<Vec<_>>(),
         }))

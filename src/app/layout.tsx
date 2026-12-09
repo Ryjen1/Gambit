@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Gambit — AI Sports Betting Agent on Base",
+  title: "Gambit — Explore Limitless Markets",
   description:
-    "Custom Aomi SDK plugin that combines bookmaker odds with Limitless Exchange data. Bet on football by chatting.",
+    "Explore open prediction markets on Limitless. Compare prices, read the settlement rules, and ask Gambit what they mean.",
 };
 
 export default function RootLayout({

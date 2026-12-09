@@ -1,0 +1,31 @@
+{
+  "tool": "get_my_bets_summary",
+  "args": {},
+  "secrets": { "LIMITLESS_API_KEY": "fixture-not-a-limitless-key", "LIMITLESS_API_SECRET": "AA==" },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET", "host": "api.limitless.exchange", "path": "/portfolio/positions",
+        "headers": { "accept": "*/*", "lmts-api-key": "fixture-not-a-limitless-key", "content-type": null },
+        "header_signed_by": "LIMITLESS_API_SECRET"
+      },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": {
+          "clob": [{
+            "market": { "title": "Will Ether close above the threshold?" },
+            "tokensBalance": { "yes": "8000000", "no": "0" },
+            "positions": { "yes": { "cost": "2000000", "fillPrice": "250000", "marketValue": "4000000" } },
+            "orders": { "liveOrders": [], "totalCollateralLocked": "0" }
+          }],
+          "amm": [], "group": [{}], "accumulativePoints": 0
+        }
+      }
+    }
+  ],
+  "expect": { "data": { "source": "gambit", "data": {
+    "count": 1,
+    "positions": [{ "market": "Will Ether close above the threshold?", "outcome": "YES", "shares": "8.00", "entry": "25%", "current": "50%", "cost": "$2.00", "value": "$4.00", "pnl": "+$2.00" }],
+    "summary": "Listed 1 positions. Limitless also returned grouped positions, so portfolio totals are unavailable."
+  } } }
+}

@@ -1,0 +1,45 @@
+{
+  "tool": "analyze_value_bet",
+  "args": { "slug": "northbridge-win", "sport": "soccer_epl", "home_team": "northbridge", "away_team": "river city" },
+  "secrets": { "ODDS_API_KEY": "fixture-not-a-key" },
+  "exchanges": [
+    {
+      "request": { "method": "GET", "host": "api.limitless.exchange", "path": "/markets/northbridge-win", "headers": { "accept": "*/*" } },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": {
+          "title": "Northbridge", "slug": "northbridge-win", "tradeType": "clob", "prices": [0.35, 0.65], "volumeFormatted": "450.000000",
+          "metadata": { "marketType": "match_winner", "homeTeam": "Northbridge", "awayTeam": "River City", "startMatchTimestampInUTC": 1796949000 }
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET", "host": "api.the-odds-api.com", "path": "/v4/sports/soccer_epl/odds/",
+        "raw_query": "regions=us,uk,eu&markets=h2h&oddsFormat=decimal&apiKey=fixture-not-a-key", "headers": { "accept": "*/*" }
+      },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": [
+          {
+            "home_team": "Northbridge", "away_team": "River City", "commence_time": "2026-12-12T00:30:00Z",
+            "bookmakers": [{ "markets": [{ "key": "h2h", "outcomes": [{ "name": "Northbridge", "price": 1.5 }] }] }]
+          },
+          {
+            "home_team": "Northbridge", "away_team": "River City", "commence_time": "2026-12-11T00:30:00Z",
+            "bookmakers": [{ "markets": [{ "key": "h2h", "outcomes": [{ "name": "Northbridge", "price": 2.0 }] }] }]
+          }
+        ]
+      }
+    }
+  ],
+  "expect": { "data": { "source": "gambit", "data": {
+    "market": { "title": "Northbridge", "slug": "northbridge-win", "yes": "35%", "no": "65%", "volume_usd": 450.0 },
+    "bookmaker_comparison": {
+      "home": "Northbridge", "away": "River City", "bookmaker_decimal": "2.00", "bookmaker_prob": "50%",
+      "limitless_yes": "35%", "edge": "+15.0%", "is_value": true,
+      "recommendation": "STRONG VALUE — Limitless underprices YES by 15%. Consider BUY YES."
+    },
+    "risks": []
+  } } }
+}

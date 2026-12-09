@@ -1,0 +1,36 @@
+{
+  "tool": "place_bet_simplified",
+  "args": { "amount_usd": 5, "slug": "ether-price-threshold", "outcome": "NO" },
+  "exchanges": [
+    {
+      "request": { "method": "GET", "host": "api.limitless.exchange", "path": "/markets/ether-price-threshold", "headers": { "accept": "*/*" } },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": { "title": "Will Ether close above the threshold?", "tradeType": "clob", "status": "FUNDED", "prices": [0.6, 0.4], "volumeFormatted": "400.125000" }
+      }
+    },
+    {
+      "request": { "method": "GET", "host": "api.limitless.exchange", "path": "/markets/ether-price-threshold/orderbook", "headers": { "accept": "*/*" } },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": {
+          "tokenId": "12345", "minSize": "1000000", "maxSpread": "0.035", "midpoint": 0.62, "adjustedMidpoint": 0.62, "lastTradePrice": null,
+          "bids": [
+            { "price": 0.61, "size": 18000000, "side": "BUY" },
+            { "price": 0.58, "size": 6000000, "side": "BUY" },
+            { "price": 0.579, "size": 1500000000, "side": "BUY" }
+          ],
+          "asks": [{ "price": 0.63, "size": 8000000000, "side": "SELL" }]
+        }
+      }
+    }
+  ],
+  "expect": { "data": { "source": "gambit", "data": {
+    "stage": "preview", "message": "PREVIEW only. No order placed.",
+    "market": { "title": "Will Ether close above the threshold?", "slug": "ether-price-threshold" },
+    "bet": { "outcome": "NO", "price": "40%", "amount": "$5.00", "shares": "12.50" },
+    "potential": { "payout": "$12.50", "profit": "$7.50", "return_pct": "150.0%" },
+    "liquidity": { "volume_usd": 400.125, "depth_shares": 24.0 },
+    "warnings": ["Thin liquidity (24 shares available)."]
+  } } }
+}

@@ -1,0 +1,20 @@
+{
+  "tool": "market_pulse",
+  "args": { "category": "technology", "limit": 4 },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET", "host": "api.limitless.exchange", "path": "/markets/search",
+        "raw_query": "query=technology&limit=4", "headers": { "accept": "*/*" }
+      },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": { "markets": [], "totalMarketsCount": 0, "noExactMatch": true }
+      }
+    }
+  ],
+  "expect": { "data": { "source": "gambit", "data": {
+    "category": "technology", "markets": 0, "total_volume": 0.0, "average_yes": "Unavailable", "sentiment": "Unavailable",
+    "top_markets": []
+  } } }
+}

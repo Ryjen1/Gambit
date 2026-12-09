@@ -1,0 +1,14 @@
+{
+  "tool": "market_pulse",
+  "args": { "category": "crypto" },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET", "host": "api.limitless.exchange", "path": "/markets/search",
+        "raw_query": "query=bitcoin%20ethereum%20crypto%20price&limit=20", "headers": { "accept": "*/*" }
+      },
+      "reply": { "status": 503, "headers": { "content-type": "text/plain" }, "body": "Search unavailable" }
+    }
+  ],
+  "expect": { "error": "upstream_status" }
+}

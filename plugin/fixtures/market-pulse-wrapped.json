@@ -1,0 +1,40 @@
+{
+  "tool": "market_pulse",
+  "args": { "category": "crypto" },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET", "host": "api.limitless.exchange", "path": "/markets/search",
+        "raw_query": "query=bitcoin%20ethereum%20crypto%20price&limit=20", "headers": { "accept": "*/*" }
+      },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": {
+          "markets": [
+            {
+              "title": "Ether closes above the threshold?", "slug": "ether-threshold",
+              "tradeType": "clob", "marketType": "single", "prices": [0.75, 0.25], "volumeFormatted": "125.500000"
+            },
+            {
+              "title": "Bitcoin range", "slug": "bitcoin-range",
+              "tradeType": "clob", "marketType": "group", "markets": [], "volumeFormatted": "325.000000"
+            },
+            {
+              "title": "Will the crypto index gain this month?", "slug": "crypto-index-gains",
+              "tradeType": "amm", "prices": [65, 35], "volume": "25000000", "collateralToken": { "decimals": 6 }
+            }
+          ],
+          "totalMarketsCount": 3, "noExactMatch": false
+        }
+      }
+    }
+  ],
+  "expect": { "data": { "source": "gambit", "data": {
+    "category": "crypto", "markets": 3, "total_volume": 475.5, "average_yes": "70%", "sentiment": "BULLISH",
+    "top_markets": [
+      { "title": "Bitcoin range", "slug": "bitcoin-range", "yes": "Unavailable", "volume": 325.0 },
+      { "title": "Ether closes above the threshold?", "slug": "ether-threshold", "yes": "75%", "volume": 125.5 },
+      { "title": "Will the crypto index gain this month?", "slug": "crypto-index-gains", "yes": "65%", "volume": 25.0 }
+    ]
+  } } }
+}

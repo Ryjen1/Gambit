@@ -1,0 +1,17 @@
+{
+  "tool": "place_bet_simplified",
+  "args": { "amount_usd": 5, "slug": "bitcoin-range", "outcome": "YES" },
+  "exchanges": [
+    {
+      "request": { "method": "GET", "host": "api.limitless.exchange", "path": "/markets/bitcoin-range", "headers": { "accept": "*/*" } },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": {
+          "title": "Bitcoin range", "marketType": "group", "tradeType": "clob", "status": "FUNDED",
+          "markets": [{ "title": "Below the target", "slug": "below-target", "prices": [0.5, 0.5] }]
+        }
+      }
+    }
+  ],
+  "expect": { "error": "invalid_price" }
+}

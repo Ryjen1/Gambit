@@ -1,0 +1,34 @@
+{
+  "tool": "get_my_bets_summary",
+  "args": {},
+  "secrets": { "LIMITLESS_API_KEY": "fixture-not-a-limitless-key", "LIMITLESS_API_SECRET": "AA==" },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET", "host": "api.limitless.exchange", "path": "/portfolio/positions",
+        "headers": { "accept": "*/*", "lmts-api-key": "fixture-not-a-limitless-key", "content-type": null },
+        "header_signed_by": "LIMITLESS_API_SECRET"
+      },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": {
+          "clob": [],
+          "amm": [{
+            "market": { "title": "Will the crypto index gain this month?", "slug": "crypto-index-gains" },
+            "outcomeIndex": 1, "outcomeTokenAmount": "5500000", "collateralAmount": "3000000",
+            "latestTrade": { "outcomeTokenPrice": 0.4 }
+          }],
+          "accumulativePoints": 0
+        }
+      }
+    }
+  ],
+  "expect": { "data": { "source": "gambit", "data": {
+    "count": 1,
+    "positions": [{
+      "market": "Will the crypto index gain this month?", "outcome": "NO", "shares": "5.50",
+      "entry": "Unavailable", "current": "Unavailable", "cost": "$3.00", "value": "Unavailable", "pnl": "Unavailable"
+    }],
+    "summary": "You have 1 position. Invested: $3.00. Value: Unavailable. P&L: Unavailable."
+  } } }
+}

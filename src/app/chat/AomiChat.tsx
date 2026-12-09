@@ -1,47 +1,56 @@
 "use client";
 
-import { Session } from "@aomi-labs/client";
+import type { Session } from "@aomi-labs/client";
+import Link from "next/link";
 import { useState, useRef, useEffect, useCallback } from "react";
-
-// =============================================================================
-// Wallet
-// =============================================================================
-
-function useWallet() {
-  const [address, setAddress] = useState<string | null>(null);
-  const [connecting, setConnecting] = useState(false);
-  const connect = useCallback(async () => {
-    if (!(window as any).ethereum) { alert("Install MetaMask or Coinbase Wallet."); return; }
-    setConnecting(true);
-    try { const a = await (window as any).ethereum.request({ method: "eth_requestAccounts" }); if (a?.[0]) setAddress(a[0]); } catch (e) { console.error(e); }
-    setConnecting(false);
-  }, []);
-  const disconnect = useCallback(() => setAddress(null), []);
-  return { address, connecting, connect, disconnect };
-}
+import type { EIP1193Provider } from "viem";
+import { marketHref } from "@/lib/limitless-market";
+import {
+  connectToStaging, createStagingSession, readStagingTurn, requireGambit, stagingError,
+  STAGING_CHAT_URL, type StagingConnection,
+} from "./aomi-staging";
+import { marketQuestion, type MarketChatContext } from "./market-context";
 
 // =============================================================================
 // Wallet Gate
 // =============================================================================
 
-function WalletGate({ onConnect, connecting }: { onConnect: () => void; connecting: boolean }) {
+function StagingLink() {
+  return <a href={STAGING_CHAT_URL} target="_blank" rel="noreferrer">Open staging Aomi</a>;
+}
+
+type MarketSelection = { market: MarketChatContext | null; unavailableMarket: boolean };
+
+function SelectedMarket({ market, unavailableMarket }: MarketSelection) {
+  if (!market && !unavailableMarket) return null;
+  return <div className="chat-context">
+    {market ? (
+      <><span>ASKING ABOUT</span><Link href={marketHref(market.slug)} prefetch={false}>{market.event ? `${market.event} · ${market.title}` : market.title}</Link></>
+    ) : <p role="status">Couldn’t load the selected market. <Link href="/">Pick a market in Explore</Link> or start a general chat.</p>}
+  </div>;
+}
+
+function WalletGate({ onConnect, connecting, error, market, unavailableMarket }: MarketSelection & { onConnect: () => void; connecting: boolean; error: string | null }) {
   return (
     <div className="noise" style={{ height: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "var(--bg-base)", color: "var(--text-primary)", padding: 24 }}>
-      <div style={{ position: "absolute", left: "50%", top: "40%", transform: "translate(-50%, -50%)", width: 500, height: 500, borderRadius: "50%", background: "radial-gradient(circle, rgba(59,130,246,0.1) 0%, transparent 70%)", filter: "blur(80px)", pointerEvents: "none" }} />
+      <div style={{ position: "absolute", left: "50%", top: "40%", transform: "translate(-50%, -50%)", width: "min(500px, 100%)", height: 500, borderRadius: "50%", background: "radial-gradient(circle, rgba(59,130,246,0.1) 0%, transparent 70%)", filter: "blur(80px)", pointerEvents: "none" }} />
       <div style={{ position: "relative", zIndex: 10, textAlign: "center", maxWidth: 420 }}>
-        <div style={{ fontSize: 56, marginBottom: 20 }}>{"\u26bd"}</div>
+        <div className="chat-avatar bot" style={{ width: 52, height: 52, margin: "0 auto 20px", fontSize: 27 }} aria-hidden="true">G</div>
         <h1 className="font-display" style={{ fontSize: 48, letterSpacing: "0.02em", textTransform: "uppercase", marginBottom: 12, lineHeight: 1 }}>
           <span style={{ color: "var(--text-primary)" }}>GAM</span><span style={{ color: "var(--accent)" }}>BIT</span>
         </h1>
-        <p className="font-display" style={{ fontSize: 12, letterSpacing: "0.12em", color: "var(--text-muted)", marginBottom: 28 }}>AI PREDICTION MARKETS ON LIMITLESS EXCHANGE</p>
-        <p style={{ fontSize: 15, color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: 40 }}>Bet on football, crypto, and politics by chatting. Connect your wallet on Base to get started.</p>
+        <p className="font-display" style={{ fontSize: 12, letterSpacing: "0.12em", color: "var(--text-muted)", marginBottom: 28 }}>STAGING &middot; READ-ONLY</p>
+        <SelectedMarket market={market} unavailableMarket={unavailableMarket} />
+        <p style={{ fontSize: 15, color: "var(--text-secondary)", lineHeight: 1.7, marginBottom: 24 }}>Use the wallet linked to the staging Aomi account where you turned on Gambit. Sign a message to sign in; there’s no transaction to approve.</p>
         <button onClick={onConnect} disabled={connecting} className="font-display" style={{ fontSize: 14, letterSpacing: "0.08em", padding: "16px 40px", background: "var(--accent)", borderRadius: 10, color: "#fff", boxShadow: "0 20px 60px -28px rgba(59,130,246,0.4)", marginBottom: 24, opacity: connecting ? 0.6 : 1, transition: "all 0.2s" }}>
-          {connecting ? "CONNECTING..." : "CONNECT WALLET"}
+          {connecting ? "SIGNING IN..." : "SIGN IN WITH WALLET"}
         </button>
+        {error && <p className="chat-error" role="alert">{error}</p>}
         <div style={{ display: "flex", gap: 24, justifyContent: "center", marginTop: 8 }}>
-          <a href="/" className="font-display" style={{ fontSize: 10, letterSpacing: "0.08em", color: "var(--text-muted)" }}>BACK TO HOME</a>
+          <Link href="/" className="font-display" style={{ fontSize: 12, letterSpacing: "0.08em", color: "var(--text-muted)" }}>EXPLORE MARKETS</Link>
+          <StagingLink />
         </div>
-        <p style={{ fontSize: 11, color: "rgba(168,175,188,0.5)", marginTop: 40, lineHeight: 1.5 }}>Supports MetaMask, Coinbase Wallet. Your wallet stays on your device.</p>
+        <p style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 24, lineHeight: 1.5 }}>Activate and turn on Gambit in the staging Library first.</p>
       </div>
     </div>
   );
@@ -54,7 +63,8 @@ function WalletGate({ onConnect, connecting }: { onConnect: () => void; connecti
 interface ChatMsg {
   role: "user" | "assistant";
   content: string;
-  timestamp: number;
+  tools?: string[];
+  legacyLimitlessData?: boolean;
 }
 
 // =============================================================================
@@ -126,62 +136,75 @@ function renderInline(text: string): React.ReactNode {
 // Chat Interface
 // =============================================================================
 
-function ChatInterface({ address, onDisconnect }: { address: string; onDisconnect: () => void }) {
+function ChatInterface({ connection, onDisconnect, market, unavailableMarket, initialQuestion }: MarketSelection & {
+  connection: StagingConnection;
+  onDisconnect: () => void;
+  initialQuestion: string;
+}) {
   const [messages, setMessages] = useState<ChatMsg[]>([]);
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(initialQuestion);
   const [isRunning, setIsRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const sessionRef = useRef<Session | null>(null);
+  const threadId = useRef<string | null>(null);
+  const activeSession = useRef<Session | null>(null);
+  const sending = useRef(false);
+  const mounted = useRef(false);
 
   useEffect(() => {
-    const baseUrl = "/aomi";
-    const apiKey = process.env.NEXT_PUBLIC_AOMI_API_KEY || undefined;
-    const sessionId = crypto.randomUUID();
-    const userState = {
-      connection: { is_connected: true, auth_method: "wagmi" as const, auth_value: address },
-      evm: { address, chain_id: 8453 },
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      activeSession.current?.close();
     };
-    const session = new Session({ baseUrl, apiKey }, { sessionId, app: "default", userState });
-    sessionRef.current = session;
-    return () => { session.close(); };
-  }, [address]);
+  }, []);
 
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, isRunning]);
 
   const handleSend = useCallback(async () => {
     const text = input.trim();
-    if (!text || isRunning || !sessionRef.current) return;
-    setInput("");
+    if (!text || sending.current) return;
+    sending.current = true;
     setError(null);
-    setMessages(prev => [...prev, { role: "user", content: text, timestamp: Date.now() }]);
     setIsRunning(true);
 
     try {
-      const prevCount = messages.length;
-      const result = await sessionRef.current.send(text);
-      const allMsgs = result.messages || [];
-      const newMsgs = allMsgs.slice(prevCount);
-      const agentReply = newMsgs
-        .filter((m: any) => m.sender === "agent")
-        .map((m: any) => extractText(m.content))
-        .filter((t: string) => t.length > 0)
-        .pop();
-      if (agentReply) {
-        setMessages(prev => [...prev, { role: "assistant", content: agentReply, timestamp: Date.now() }]);
-      }
-      setIsRunning(false);
-    } catch (e: any) {
-      console.error("[Gambit] Error:", e);
-      setError(e?.message || "Failed to send message.");
-      setIsRunning(false);
-    }
-    inputRef.current?.focus();
-  }, [input, isRunning, messages.length]);
+      const { legacyLimitlessData } = await requireGambit(connection.aomi);
+      if (!mounted.current) return;
 
+      setInput("");
+      setMessages(prev => [...prev, { role: "user", content: text }]);
+      const session = createStagingSession(connection.aomi, threadId.current ??= crypto.randomUUID());
+      activeSession.current = session;
+      const result = await readStagingTurn(session, text, market);
+      if (!mounted.current) return;
+
+      if (!result) {
+        threadId.current = null;
+        setError("The agent requested an action. This app did not approve or sign it. Your next message starts a new thread.");
+        return;
+      }
+      setMessages(prev => [...prev, {
+        role: "assistant",
+        content: result.reply || "Staging did not return a text reply.",
+        tools: result.tools,
+        legacyLimitlessData: legacyLimitlessData && result.tools.length > 0,
+      }]);
+    } catch (error) {
+      if (mounted.current) setError(stagingError(error));
+    } finally {
+      activeSession.current = null;
+      sending.current = false;
+      if (mounted.current) setIsRunning(false);
+    }
+  }, [connection, input, market]);
+
+  const { address } = connection;
   const shortAddr = `${address.slice(0, 6)}...${address.slice(-4)}`;
-  const quickPrompts = ["What football matches can I bet on?", "Bet $10 on Argentina", "Show my positions", "Will ETH hit $5K?"];
+  const quickPrompts = market
+    ? [marketQuestion(market, "rules"), ...(market.previewSide ? [marketQuestion(market, "preview")] : [])]
+    : ["What’s active in crypto on Limitless?", "Show the sports market pulse", "Show my positions"];
 
   return (
     <div className="noise chat-root">
@@ -196,25 +219,27 @@ function ChatInterface({ address, onDisconnect }: { address: string; onDisconnec
             <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 2 }}>
               <span className={`chat-status-dot ${error ? "error" : "live"}`} />
               <span style={{ fontSize: 11, color: error ? "var(--red-alert)" : "var(--turf)", fontFamily: "JetBrains Mono, monospace" }}>
-                {error ? "Error" : "Live"} &middot; {shortAddr}
+                Staging &middot; Read-only &middot; {shortAddr}
               </span>
             </div>
           </div>
         </div>
-        <button onClick={onDisconnect} className="font-display chat-disconnect-btn">DISCONNECT</button>
+        <div className="chat-nav-actions">
+          <Link href="/" className="font-display chat-disconnect-btn">EXPLORE</Link>
+          <button onClick={onDisconnect} className="font-display chat-disconnect-btn">SIGN OUT</button>
+        </div>
       </header>
 
       {/* Messages */}
       <div className="chat-messages">
         <div className="chat-messages-inner">
-          {messages.length === 0 && !error && (
+          <SelectedMarket market={market} unavailableMarket={unavailableMarket} />
+          {messages.length === 0 && (
             <div className="chat-empty">
-              <div style={{ fontSize: 52, marginBottom: 16 }}>{"\u26bd"}</div>
-              <p className="font-display" style={{ fontSize: 11, letterSpacing: "0.12em", color: "var(--text-muted)", marginBottom: 20 }}>AI PREDICTION MARKETS</p>
               <h2 className="font-display" style={{ fontSize: 32, letterSpacing: "0.02em", textTransform: "uppercase", marginBottom: 12, lineHeight: 1 }}>
-                <span style={{ color: "var(--text-primary)" }}>READY TO </span><span style={{ color: "var(--accent)" }}>PREDICT</span>
+                {market ? "Ask about this market" : "Ask Gambit"}
               </h2>
-              <p style={{ fontSize: 14, color: "var(--text-secondary)", maxWidth: 380, margin: "0 auto 36px", lineHeight: 1.7 }}>Ask about markets, analyze odds, or place a bet.</p>
+              <p style={{ fontSize: 14, color: "var(--text-secondary)", maxWidth: 380, margin: "0 auto 36px", lineHeight: 1.7 }}>Ask about markets, analyze odds, or preview a bet. Set up any API credentials in your Library, not in this chat. <StagingLink />.</p>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "center" }}>
                 {quickPrompts.map((q) => (
                   <button key={q} onClick={() => { setInput(q); inputRef.current?.focus(); }} className="chat-quick-btn">
@@ -226,8 +251,8 @@ function ChatInterface({ address, onDisconnect }: { address: string; onDisconnec
           )}
 
           {error && (
-            <div className="chat-error">
-              <p style={{ margin: 0, fontWeight: 600, marginBottom: 4 }}>Connection Error</p>
+            <div className="chat-error" role="alert">
+              <p style={{ margin: 0, fontWeight: 600, marginBottom: 4 }}>Staging Chat</p>
               <p style={{ margin: 0, opacity: 0.8 }}>{error}</p>
             </div>
           )}
@@ -240,8 +265,14 @@ function ChatInterface({ address, onDisconnect }: { address: string; onDisconnec
               <div className={`chat-bubble ${msg.role}`}>
                 {msg.role === "assistant" && <div className="chat-sender">Gambit</div>}
                 <div className="chat-bubble-content">
+                  {msg.legacyLimitlessData && <p className="chat-data-warning">Staging release 1 doesn’t fully read the current Limitless format. Verify these results directly on Limitless.</p>}
                   {msg.role === "assistant" ? renderContent(msg.content) : <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{msg.content}</p>}
                 </div>
+                {msg.tools && (
+                  <p style={{ fontSize: 11, color: "var(--text-muted)", margin: "8px 0 0", overflowWrap: "anywhere" }}>
+                    {msg.tools.length ? `Gambit tools: ${msg.tools.join(", ")}` : "No Gambit tool call recorded for this turn."}
+                  </p>
+                )}
               </div>
               {msg.role === "user" && (
                 <div className="chat-avatar user">
@@ -273,12 +304,14 @@ function ChatInterface({ address, onDisconnect }: { address: string; onDisconnec
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), handleSend())}
-              placeholder="Ask about markets, odds, or place a bet..."
+              aria-label="Staging chat message"
+              placeholder="Ask about markets, odds, or previews…"
               disabled={isRunning}
               className="chat-input"
             />
             <button
               onClick={handleSend}
+              aria-label="Send message"
               disabled={!input.trim() || isRunning}
               className="chat-send-btn"
               style={{ opacity: input.trim() && !isRunning ? 1 : 0.35 }}
@@ -288,7 +321,7 @@ function ChatInterface({ address, onDisconnect }: { address: string; onDisconnec
               </svg>
             </button>
           </div>
-          <p className="font-display" style={{ textAlign: "center", fontSize: 10, color: "var(--text-muted)", marginTop: 8, letterSpacing: "0.08em" }}>GAMBIT &middot; POWERED BY AOMI SDK &middot; LIMITLESS EXCHANGE</p>
+          <p className="font-display" style={{ textAlign: "center", fontSize: 10, color: "var(--text-muted)", marginTop: 8, letterSpacing: "0.08em" }}>GAMBIT &middot; STAGING &middot; NO ORDER SUBMISSION</p>
         </div>
       </div>
     </div>
@@ -296,33 +329,50 @@ function ChatInterface({ address, onDisconnect }: { address: string; onDisconnec
 }
 
 // =============================================================================
-// Helpers
-// =============================================================================
-
-function extractText(content: unknown): string {
-  if (typeof content === "string") {
-    try { return extractText(JSON.parse(content)); } catch { return content.trim(); }
-  }
-  if (Array.isArray(content)) {
-    return content.map(p => (typeof p === "object" && p !== null && "text" in p) ? String((p as any).text) : extractText(p)).join("\n").trim();
-  }
-  if (typeof content === "object" && content !== null) {
-    const obj = content as Record<string, unknown>;
-    if (typeof obj.message === "string") return obj.message.trim();
-    if (typeof obj.text === "string") return obj.text.trim();
-    if (typeof obj.summary === "string") return obj.summary.trim();
-    const { source: _, ...rest } = obj;
-    return JSON.stringify(rest, null, 2);
-  }
-  return String(content);
-}
-
-// =============================================================================
 // Root
 // =============================================================================
 
-export default function AomiChat() {
-  const { address, connecting, connect, disconnect } = useWallet();
-  if (!address) return <WalletGate onConnect={connect} connecting={connecting} />;
-  return <ChatInterface address={address} onDisconnect={disconnect} />;
+export default function AomiChat({ market, initialQuestion, unavailableMarket }: MarketSelection & { initialQuestion: string }) {
+  const [connection, setConnection] = useState<StagingConnection | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const connect = async () => {
+    if (connecting) return;
+    const provider = (window as Window & { ethereum?: EIP1193Provider }).ethereum;
+    if (!provider) {
+      setError("Enable an Ethereum wallet extension, such as MetaMask or Coinbase Wallet.");
+      return;
+    }
+    setError(null);
+    setConnecting(true);
+    try {
+      setConnection(await connectToStaging(provider));
+    } catch (error) {
+      setError(stagingError(error));
+    } finally {
+      setConnecting(false);
+    }
+  };
+  const disconnect = useCallback(() => {
+    if (!connection) return;
+    setConnection(null);
+    void connection.signOut().catch(() => undefined);
+  }, [connection]);
+
+  useEffect(() => {
+    if (!connection) return;
+    const { provider, address } = connection;
+    const onAccountsChanged = (accounts: string[]) => {
+      if (accounts[0]?.toLowerCase() !== address.toLowerCase()) disconnect();
+    };
+    provider.on?.("accountsChanged", onAccountsChanged);
+    provider.on?.("disconnect", disconnect);
+    return () => {
+      provider.removeListener?.("accountsChanged", onAccountsChanged);
+      provider.removeListener?.("disconnect", disconnect);
+    };
+  }, [connection, disconnect]);
+
+  if (!connection) return <WalletGate onConnect={connect} connecting={connecting} error={error} market={market} unavailableMarket={unavailableMarket} />;
+  return <ChatInterface connection={connection} onDisconnect={disconnect} market={market} initialQuestion={initialQuestion} unavailableMarket={unavailableMarket} />;
 }

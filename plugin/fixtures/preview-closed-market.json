@@ -1,0 +1,14 @@
+{
+  "tool": "place_bet_simplified",
+  "args": { "amount_usd": 5, "slug": "closed-finance-market", "outcome": "NO" },
+  "exchanges": [
+    {
+      "request": { "method": "GET", "host": "api.limitless.exchange", "path": "/markets/closed-finance-market", "headers": { "accept": "*/*" } },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": { "title": "Closed finance market", "tradeType": "clob", "status": "FUNDED", "expired": true, "prices": [0.6, 0.4] }
+      }
+    }
+  ],
+  "expect": { "error": "market_closed" }
+}

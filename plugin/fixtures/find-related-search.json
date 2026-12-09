@@ -1,0 +1,20 @@
+{
+  "tool": "find_football_markets",
+  "args": { "query": "nonexistent topic" },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET", "host": "api.limitless.exchange", "path": "/markets/search",
+        "raw_query": "query=nonexistent%20topic&limit=10", "headers": { "accept": "*/*" }
+      },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": {
+          "markets": [{ "title": "Another market", "slug": "another-market", "prices": [0.5, 0.5] }],
+          "totalMarketsCount": 1, "noExactMatch": true
+        }
+      }
+    }
+  ],
+  "expect": { "error": "no_exact_match" }
+}

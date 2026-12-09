@@ -1,0 +1,31 @@
+{
+  "tool": "find_football_markets",
+  "args": { "query": "Ethereum", "limit": 2 },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET", "host": "api.limitless.exchange", "path": "/markets/search",
+        "raw_query": "query=Ethereum&limit=2",
+        "headers": { "accept": "*/*", "lmts-api-key": null, "lmts-timestamp": null, "lmts-signature": null }
+      },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": {
+          "markets": [{
+            "title": "Will an Ethereum ETF meet the target?", "slug": "ethereum-etf-target",
+            "tradeType": "clob", "marketType": "single", "prices": [0.62, 0.38],
+            "volume": "501250000", "volumeFormatted": "501.250000", "expirationDate": "Dec 31, 2026"
+          }],
+          "totalMarketsCount": 1, "noExactMatch": false
+        }
+      }
+    }
+  ],
+  "expect": { "data": { "source": "gambit", "data": {
+    "query": "Ethereum", "count": 1,
+    "markets": [{
+      "title": "Will an Ethereum ETF meet the target?", "slug": "ethereum-etf-target",
+      "yes": "62%", "no": "38%", "volume_usd": 501.25, "expires": "Dec 31, 2026", "has_liquidity": true
+    }]
+  } } }
+}

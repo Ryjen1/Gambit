@@ -5,7 +5,7 @@
     {
       "request": {
         "method": "GET", "host": "api.limitless.exchange", "path": "/markets/search",
-        "raw_query": "query=football%20soccer%20world%20cup&limit=20", "headers": { "accept": "*/*" }
+        "raw_query": "query=football%20soccer&limit=20", "headers": { "accept": "*/*" }
       },
       "reply": {
         "status": 200, "headers": { "content-type": "application/json" },

@@ -1,0 +1,26 @@
+{
+  "tool": "analyze_value_bet",
+  "args": { "slug": "ether-price-threshold" },
+  "secrets": { "ODDS_API_KEY": "fixture-not-a-key" },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET", "host": "api.limitless.exchange", "path": "/markets/ether-price-threshold",
+        "headers": { "accept": "*/*", "lmts-api-key": null, "lmts-timestamp": null, "lmts-signature": null }
+      },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": {
+          "title": "Will Ether close above the threshold?", "slug": "ether-price-threshold",
+          "tradeType": "clob", "status": "FUNDED", "prices": [0.62, 0.38], "volumeFormatted": "550.125000"
+        }
+      }
+    }
+  ],
+  "expect": { "data": { "source": "gambit", "data": {
+    "market": {
+      "title": "Will Ether close above the threshold?", "slug": "ether-price-threshold", "yes": "62%", "no": "38%", "volume_usd": 550.125
+    },
+    "bookmaker_comparison": null, "risks": []
+  } } }
+}

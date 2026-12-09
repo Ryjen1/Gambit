@@ -1,24 +1,19 @@
-"use client";
+import { getMarket } from "@/lib/limitless";
+import { marketSlug } from "@/lib/limitless-market";
+import ChatClient from "./ChatClient";
+import { marketChatContext, marketQuestion } from "./market-context";
 
-import dynamic from "next/dynamic";
+export default async function ChatPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const params = await searchParams;
+  const slug = marketSlug(params.market);
+  const market = slug ? await getMarket(slug).catch(() => null) : null;
+  const event = market?.groupSlug ? await getMarket(market.groupSlug).catch(() => null) : null;
+  const selected = market ? marketChatContext(market, event, Date.now()) : null;
 
-const AomiChat = dynamic(() => import("./AomiChat"), {
-  ssr: false,
-  loading: () => (
-    <div style={{
-      height: "100vh", display: "flex", alignItems: "center", justifyContent: "center",
-      background: "#080c10", color: "#f5f7fa",
-    }}>
-      <div style={{ textAlign: "center" }}>
-        <div className="font-display" style={{ fontSize: 36, marginBottom: 12 }}>
-          <span>GAM</span><span style={{ color: "#3b82f6" }}>BIT</span>
-        </div>
-        <p style={{ fontSize: 12, color: "#8b91a3" }}>Loading...</p>
-      </div>
-    </div>
-  ),
-});
-
-export default function ChatPage() {
-  return <AomiChat />;
+  return <ChatClient
+    key={selected?.slug ?? "chat"}
+    market={selected}
+    initialQuestion={selected ? marketQuestion(selected, params.ask === "preview" ? "preview" : "rules") : ""}
+    unavailableMarket={params.market !== undefined && !selected}
+  />;
 }

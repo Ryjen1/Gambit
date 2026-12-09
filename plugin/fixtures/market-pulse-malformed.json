@@ -1,0 +1,17 @@
+{
+  "tool": "market_pulse",
+  "args": { "category": "finance" },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET", "host": "api.limitless.exchange", "path": "/markets/search",
+        "raw_query": "query=finance&limit=20", "headers": { "accept": "*/*" }
+      },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": { "markets": [{ "price": 0.5 }], "totalMarketsCount": 1, "noExactMatch": false }
+      }
+    }
+  ],
+  "expect": { "error": "upstream_shape" }
+}

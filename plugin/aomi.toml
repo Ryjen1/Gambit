@@ -2,12 +2,12 @@
 [package]
 name = "gambit"
 display_name = "Gambit"
-description = "Find and analyze Limitless prediction markets on Base and preview football bets against bookmaker odds."
+description = "Explore Limitless prediction markets on Base, analyze quotes, read positions, and preview single bets. Bookmaker odds are optional sports context."
 version = "0.1.0"
 engine = "^1.0"
 chains = ["base"]
 tags = ["prediction"]
-skills = [{ id = "gambit", path = "skills/gambit.md", description = "Use Gambit's workflow and safety rules for football odds, Limitless markets, bet previews, and positions." }]
+skills = [{ id = "gambit", path = "skills/gambit.md", description = "Use Gambit's workflow and safety rules for Limitless discovery, market analysis, bet previews, positions, and matching sports odds." }]
 
 [network]
 hosts = ["api.limitless.exchange", "api.the-odds-api.com"]
@@ -23,7 +23,7 @@ query = "apiKey"
 [[secrets]]
 name = "LIMITLESS_API_KEY"
 owner = "person"
-description = "Limitless Exchange API key for signed endpoints (positions, orders)."
+description = "Limitless Exchange Token ID for signed portfolio reads."
 hosts = ["api.limitless.exchange"]
 header = "lmts-api-key"
 

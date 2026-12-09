@@ -1,0 +1,28 @@
+{
+  "tool": "place_bet_simplified",
+  "args": { "amount_usd": 5, "slug": "central-bank-rate", "outcome": "YES" },
+  "exchanges": [
+    {
+      "request": { "method": "GET", "host": "api.limitless.exchange", "path": "/markets/central-bank-rate", "headers": { "accept": "*/*" } },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": { "title": "Will the central bank cut rates?", "tradeType": "clob", "status": "FUNDED", "prices": [0.5, 0.5], "volumeFormatted": "125.000000" }
+      }
+    },
+    {
+      "request": { "method": "GET", "host": "api.limitless.exchange", "path": "/markets/central-bank-rate/orderbook", "headers": { "accept": "*/*" } },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": { "tokenId": "12345", "bids": [], "asks": [{ "price": 0.5, "side": "SELL", "size": null }] }
+      }
+    }
+  ],
+  "expect": { "data": { "source": "gambit", "data": {
+    "stage": "preview", "message": "PREVIEW only. No order placed.",
+    "market": { "title": "Will the central bank cut rates?", "slug": "central-bank-rate" },
+    "bet": { "outcome": "YES", "price": "50%", "amount": "$5.00", "shares": "10.00" },
+    "potential": { "payout": "$10.00", "profit": "$5.00", "return_pct": "100.0%" },
+    "liquidity": { "volume_usd": 125.0, "depth_shares": 0.0 },
+    "warnings": ["Orderbook depth unavailable. Liquidity could not be verified."]
+  } } }
+}
