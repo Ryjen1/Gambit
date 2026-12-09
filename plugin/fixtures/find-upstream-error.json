@@ -1,0 +1,14 @@
+{
+  "tool": "find_football_markets",
+  "args": { "query": "World Cup", "limit": 5 },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET", "host": "api.limitless.exchange", "path": "/markets/search",
+        "raw_query": "query=World%20Cup&limit=5", "headers": { "accept": "*/*" }
+      },
+      "reply": { "status": 503, "headers": { "content-type": "text/plain" }, "body": "Unavailable" }
+    }
+  ],
+  "expect": { "error": "upstream_status" }
+}

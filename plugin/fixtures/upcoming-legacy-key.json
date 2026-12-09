@@ -1,0 +1,20 @@
+{
+  "tool": "get_upcoming_big_matches",
+  "args": { "odds_api_key": "fixture&not=a key", "sport": "soccer_epl", "region": "us,uk" },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET", "host": "api.the-odds-api.com", "path": "/v4/sports/soccer_epl/odds/",
+        "raw_query": "regions=us%2Cuk&markets=h2h&oddsFormat=decimal&apiKey=fixture%26not%3Da+key",
+        "headers": { "accept": "*/*" }
+      },
+      "reply": { "status": 200, "headers": { "content-type": "application/json" }, "body": [] }
+    }
+  ],
+  "expect": {
+    "data": {
+      "source": "gambit",
+      "data": { "sport": "soccer_epl", "total_matches": 0, "with_markets": 0, "matches": [] }
+    }
+  }
+}

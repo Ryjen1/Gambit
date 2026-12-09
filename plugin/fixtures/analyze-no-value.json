@@ -1,0 +1,52 @@
+{
+  "tool": "analyze_value_bet",
+  "args": { "slug": "arsenal-vs-chelsea", "away_team": "chelsea", "sport": "soccer_epl" },
+  "secrets": { "ODDS_API_KEY": "fixture-not-a-key" },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET", "host": "api.limitless.exchange", "path": "/markets/arsenal-vs-chelsea",
+        "headers": { "accept": "*/*" }
+      },
+      "reply": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": { "title": "Will Arsenal beat Chelsea?", "outcomePrices": [0.51, 0.49], "volume24hr": 300 }
+      }
+    },
+    {
+      "request": {
+        "method": "GET", "host": "api.the-odds-api.com", "path": "/v4/sports/soccer_epl/odds/",
+        "raw_query": "regions=us,uk,eu&markets=h2h&oddsFormat=decimal&apiKey=fixture-not-a-key",
+        "headers": { "accept": "*/*" }
+      },
+      "reply": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": [
+          {
+            "home_team": "Arsenal", "away_team": "Chelsea",
+            "bookmakers": [{ "markets": [{ "outcomes": [{ "name": "Arsenal", "price": 2.0 }] }] }]
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "data": {
+      "source": "gambit",
+      "data": {
+        "market": {
+          "title": "Will Arsenal beat Chelsea?", "slug": "arsenal-vs-chelsea",
+          "yes": "51%", "no": "49%", "volume_usd": 300.0
+        },
+        "bookmaker_comparison": {
+          "home": "Arsenal", "away": "Chelsea", "bookmaker_decimal": "2.00",
+          "bookmaker_prob": "50%", "limitless_yes": "51%", "edge": "-1.0%", "is_value": false,
+          "recommendation": "FAIR PRICE — No clear edge."
+        },
+        "risks": []
+      }
+    }
+  }
+}

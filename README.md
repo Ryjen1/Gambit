@@ -4,13 +4,15 @@
 
 Built for [OpenPandora Early Forge](https://t.me/openpandora) using [Aomi SDK](https://github.com/aomi-labs/aomi-sdk).
 
+The Rust plugin has been migrated to SDK 8. See [plugin/README.md](plugin/README.md) for local validation, compatibility notes, and the pending frontend wiring. The Next.js chat in this checkout still uses the legacy client.
+
 ## What is Gambit?
 
 Gambit is a custom Rust plugin for the Aomi runtime that helps football fans analyze and bet on prediction markets through natural language. It's a **multi-source analysis engine** — it pulls real-world bookmaker odds from The Odds API, compares them with Limitless Exchange market prices, and calculates where the market is mispriced.
 
 **Persona**: A football fan watching the World Cup who wants to bet on matches but finds crypto prediction markets intimidating.
 
-## How It Works — Full Flow
+## How It Works — With a Configured Aomi Agent
 
 ```
 User types "Bet $10 on Argentina"
@@ -46,11 +48,10 @@ User types "Bet $10 on Argentina"
          │
          ▼
 ┌─────────────────────────┐
-│  evm-core (namespace)   │  Aomi's wallet execution layer
-│  1. Approve USDC spend  │  Uses user's wallet to sign
-│  2. Submit order to     │  Transactions go to Base L2
-│     Limitless CLOB      │
-│  3. Return tx hash      │
+│  Aomi host integration  │  Limitless execution, not Gambit
+│  1. Prepare order       │  Only after preview confirmation
+│  2. Request signature   │  Uses the user's wallet on Base
+│  3. Submit to Limitless │  Report the API-confirmed result
 └────────┬────────────────┘
          │
          ▼
@@ -66,65 +67,26 @@ User types "Bet $10 on Argentina"
 | | We built | Aomi provides | Limitless provides |
 |---|---|---|---|
 | **Plugin tools** | 6 Rust tools | Runtime loads them | — |
-| **API client** | `limitless_public()` + `limitless_signed()` | — | The API itself |
+| **API client** | Market data and signed position reads | Sandboxed HTTP and secret handling | The API itself |
 | **Analysis** | Edge calculation, value bet detection | — | — |
 | **Safety** | Amount limits, liquidity checks | — | — |
-| **Wallet** | — | evm-core namespace | — |
+| **Wallet** | — | Host integration and `commit_eip712` | — |
 | **LLM** | — | Claude Sonnet | — |
 | **Smart contracts** | — | — | CLOB on Base |
 
-We never touch the chain directly. Our plugin calls HTTP APIs. When a real bet happens, Aomi's `evm-core` namespace handles the on-chain transaction using the user's wallet.
+Gambit only reads HTTP APIs and builds previews. Placing a real bet requires a separately enabled Limitless integration on the Aomi host. The host's EVM execution harness requests wallet signatures; Gambit neither signs nor submits orders.
 
 ## How Gambit Uses Aomi SDK
 
 Gambit is a **custom Rust plugin** built with `aomi-sdk`. It's not a wrapper around the existing `limitless` plugin — it's original code that adds multi-source intelligence.
 
-### Plugin structure (4 files, ~500 lines of Rust)
+### Plugin structure
 
-**`src/lib.rs`** — App manifest + preamble. Registers 6 tools with `dyn_aomi_app!` macro. Defines secrets (`ODDS_API_KEY`, `LIMITLESS_API_KEY`, `LIMITLESS_API_SECRET`). Namespaces: `["evm-core"]` for wallet execution.
-
-```rust
-dyn_aomi_app!(
-    app = tool::GambitApp,
-    name = "gambit",
-    version = "0.1.0",
-    preamble = PREAMBLE,
-    tools = [
-        tool::FindFootballMarkets,
-        tool::AnalyzeValueBet,
-        tool::PlaceBetSimplified,
-        tool::GetMyBetsSummary,
-        tool::GetUpcomingBigMatches,
-        tool::MarketPulse,
-    ],
-    secrets = [SECRET_ODDS_API_KEY, SECRET_LIMITLESS_KEY, SECRET_LIMITLESS_SECRET],
-    namespaces = ["evm-core"]
-);
-```
-
-**`src/auth.rs`** — HMAC-SHA256 signing for Limitless's `lmts-*` headers. Uses `hmac`, `sha2`, `base64` crates directly (aomi-ext not on crates.io).
-
-```rust
-pub fn sign(secret_b64: &str, timestamp: &str, method: &str, path: &str, body: &str)
-    -> Result<String, String>
-{
-    let key = base64_decode(secret_b64)?;
-    let prehash = format!("{timestamp}\n{method}\n{path}\n{body}");
-    Ok(hmac_sha256_base64(&key, prehash.as_bytes()))
-}
-```
-
-**`src/client.rs`** — Dual HTTP clients:
-- `limitless_public()` — public Limitless API (no auth)
-- `limitless_signed()` — HMAC-signed Limitless API (positions, orders)
-- `odds_api()` — The Odds API (bookmaker odds)
-- Utility functions: `decimal_to_prob()`, `edge()`, `pct()`, `yes_price()`, `no_price()`
-
-**`src/tool.rs`** — 6 high-level tools. Each tool:
-1. Calls multiple APIs internally (Limitless + Odds API)
-2. Adds persona logic (football context, plain English formatting)
-3. Includes safety checks (amount limits, liquidity warnings)
-4. Returns rich structured JSON for the LLM to present
+- [`plugin/aomi.toml`](plugin/aomi.toml) declares the package, HTTP hosts, and three person-owned credentials.
+- [`plugin/src/lib.rs`](plugin/src/lib.rs) exports six tools as a WASI component with SDK 8's `package!` macro.
+- [`plugin/src/tool.rs`](plugin/src/tool.rs) implements discovery, analysis, positions, and bet previews. Tool names and structured results are unchanged.
+- [`plugin/src/client.rs`](plugin/src/client.rs) uses SDK sandbox HTTP for the two APIs; [`plugin/src/auth.rs`](plugin/src/auth.rs) uses host HMAC for configured Limitless secrets.
+- [`plugin/skills/gambit.md`](plugin/skills/gambit.md) contains the full Rust plugin preamble and the host execution rules.
 
 ### Key difference from the existing `limitless` plugin
 
@@ -145,8 +107,8 @@ Search Limitless for football markets. Returns simplified results with YES/NO pr
 ### 2. `gambit_analyze_value_bet(slug)`
 **Core intelligence tool.** Fetches Limitless market data + bookmaker odds, calculates edge (mispricing), recommends BUY YES/NO. Returns structured analysis with risk assessment.
 
-### 3. `gambit_place_bet_simplified(amount, slug, outcome)`
-Full bet flow: fetches market → checks orderbook liquidity → builds preview with cost/payout/risk → returns preview for confirmation. **Does NOT execute** — safety-first design. Enforces $1-$10,000 limits in Rust.
+### 3. `gambit_place_bet_simplified(amount_usd, slug, outcome)`
+Fetches the market and orderbook, then returns a cost, payout, and risk preview. **Does not execute**. Enforces $1–$10,000 USDC in Rust.
 
 ### 4. `gambit_get_my_bets_summary()`
 Fetches open positions via HMAC-signed endpoint, formats as plain English: "You have 3 open bets. Invested: $45. Value: $52. P&L: +$7."
@@ -161,7 +123,7 @@ Aggregate volume, sentiment, top markets for a category (football/crypto/politic
 
 - **Max bet**: $10,000 USDC (hard limit in tool code)
 - **Min bet**: $1 USDC
-- **Liquidity check**: warns if orderbook depth < 2x bet size
+- **Liquidity check**: warns if qualifying orderbook depth is less than twice the requested shares or cannot be verified
 - **Preview-first**: `gambit_place_bet_simplified` returns a preview, never executes directly
 - **Auth validation**: checks API key presence before signed calls
 
@@ -175,21 +137,20 @@ cd Gambit
 # Frontend
 npm install
 npm run dev
-# http://localhost:3456
-
-# Plugin (requires Rust toolchain)
-cd plugin
-cargo check
+# Open the local URL printed by Next.js.
 ```
 
-## Environment Variables
+For the plugin build and tests, use the [SDK 8 setup](plugin/README.md#build-and-test-locally) with Rust 1.98 and Aomi CLI 2.0.1.
 
-| Variable | Required | Description |
-|---|---|---|
-| `NEXT_PUBLIC_AOMI_BACKEND_URL` | No | Default: `https://staging-api.aomi.dev` |
-| `ODDS_API_KEY` | Plugin | Free at the-odds-api.com (Aomi secret) |
-| `LIMITLESS_API_KEY` | Plugin | From limitless.exchange (Aomi secret) |
-| `LIMITLESS_API_SECRET` | Plugin | HMAC secret (Aomi secret) |
+## Plugin Credentials
+
+Configure these in the signed-in user's Aomi package settings, not in `.env.local` or chat.
+
+| Slot | Used for |
+|---|---|
+| `ODDS_API_KEY` | Bookmaker odds in analysis and upcoming matches |
+| `LIMITLESS_API_KEY` | Signed Limitless portfolio reads |
+| `LIMITLESS_API_SECRET` | Base64 HMAC secret for the portfolio request signature |
 
 ## Tech Stack
 
@@ -198,16 +159,16 @@ cargo check
 | Wallet | MetaMask / Coinbase Wallet (EIP-1193, non-custodial) |
 | Frontend | Next.js 15, React 19, TypeScript |
 | AI Runtime | Aomi (hosted) — Claude Sonnet |
-| Plugin | Rust, aomi-sdk, reqwest, serde_json, hmac, sha2 |
+| Plugin | Rust 1.98, `aomi-sdk` 8, `wasm32-wasip2` |
 | Data Sources | Limitless Exchange API + The Odds API |
-| Blockchain | Base L2 (via Aomi evm-core namespace) |
+| Blockchain | Base L2 (via the Aomi host integration) |
 
 ## Submission
 
 - **GitHub**: [github.com/Ryjen1/Gambit](https://github.com/Ryjen1/Gambit)
 - **Plugin**: `plugin/` — custom Rust plugin built with aomi-sdk
 - **Frontend**: root — Next.js landing page + chat UI
-- **Preamble**: `plugin/src/lib.rs` — football fan persona + analysis rules
+- **Preamble**: [`plugin/skills/gambit.md`](plugin/skills/gambit.md) — football fan persona + analysis and safety rules
 
 ## Built For
 

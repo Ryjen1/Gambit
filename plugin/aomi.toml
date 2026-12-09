@@ -1,6 +1,54 @@
-[app]
-name         = "gambit"
+#:schema https://raw.githubusercontent.com/aomi-labs/aomi-sdk/6bbd16f855dca1c257696fed220833951246138d/spec/aomi.schema.json
+[package]
+name = "gambit"
 display_name = "Gambit"
-platform     = "community"
-git          = "https://github.com/aomi-labs/community-apps"
-public       = true
+description = "Find and analyze Limitless prediction markets on Base and preview football bets against bookmaker odds."
+version = "0.1.0"
+engine = "^1.0"
+chains = ["base"]
+tags = ["prediction"]
+skills = [{ id = "gambit", path = "skills/gambit.md", description = "Use Gambit's workflow and safety rules for football odds, Limitless markets, bet previews, and positions." }]
+
+[network]
+hosts = ["api.limitless.exchange", "api.the-odds-api.com"]
+
+# Public tools and odds-free analysis can run without a user's secret slots.
+[[secrets]]
+name = "ODDS_API_KEY"
+owner = "person"
+description = "The Odds API key for real-world bookmaker odds. Free tier at the-odds-api.com."
+hosts = ["api.the-odds-api.com"]
+query = "apiKey"
+
+[[secrets]]
+name = "LIMITLESS_API_KEY"
+owner = "person"
+description = "Limitless Exchange API key for signed endpoints (positions, orders)."
+hosts = ["api.limitless.exchange"]
+header = "lmts-api-key"
+
+[[secrets]]
+name = "LIMITLESS_API_SECRET"
+owner = "person"
+description = "Limitless Exchange API secret for HMAC-signed requests."
+hmac = true
+encoding = "base64"
+
+# The package cannot stage transactions, request wallet signatures, or read RPC.
+[limits]
+chain_reads = 0
+# Upcoming matches make one odds request plus one market search per match.
+http_requests = 64
+
+[tools.find_football_markets]
+writes = false
+[tools.analyze_value_bet]
+writes = false
+[tools.place_bet_simplified]
+writes = false
+[tools.get_my_bets_summary]
+writes = false
+[tools.get_upcoming_big_matches]
+writes = false
+[tools.market_pulse]
+writes = false

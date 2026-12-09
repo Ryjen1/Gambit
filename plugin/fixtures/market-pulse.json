@@ -1,0 +1,38 @@
+{
+  "tool": "market_pulse",
+  "args": { "category": "Soccer" },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET", "host": "api.limitless.exchange", "path": "/markets/search",
+        "raw_query": "query=football%20soccer%20world%20cup&limit=20", "headers": { "accept": "*/*" }
+      },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": [
+          { "title": "Argentina wins", "slug": "argentina", "yesPrice": 0.7, "volume": 500 },
+          { "title": "Brazil wins", "slug": "brazil", "yesPrice": 0.8, "volume": 300 },
+          { "title": "Canada wins", "slug": "canada", "yesPrice": 0.5, "volume": 200 },
+          { "title": "France wins", "slug": "france", "yesPrice": 0.6, "volume": 700 },
+          { "title": "Spain wins", "slug": "spain", "yesPrice": 0.9, "volume": 600 },
+          { "title": "Japan wins", "slug": "japan", "yesPrice": 0.4, "volume": 100 }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "data": {
+      "source": "gambit",
+      "data": {
+        "category": "Soccer", "markets": 6, "total_volume": 2400.0, "average_yes": "65%", "sentiment": "BULLISH",
+        "top_markets": [
+          { "title": "France wins", "slug": "france", "yes": "60%", "volume": 700.0 },
+          { "title": "Spain wins", "slug": "spain", "yes": "90%", "volume": 600.0 },
+          { "title": "Argentina wins", "slug": "argentina", "yes": "70%", "volume": 500.0 },
+          { "title": "Brazil wins", "slug": "brazil", "yes": "80%", "volume": 300.0 },
+          { "title": "Canada wins", "slug": "canada", "yes": "50%", "volume": 200.0 }
+        ]
+      }
+    }
+  }
+}

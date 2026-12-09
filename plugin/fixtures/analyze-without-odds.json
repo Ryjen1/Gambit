@@ -1,0 +1,30 @@
+{
+  "tool": "analyze_value_bet",
+  "args": { "slug": "heavy-favorite" },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET", "host": "api.limitless.exchange", "path": "/markets/heavy-favorite",
+        "headers": { "accept": "*/*" }
+      },
+      "reply": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": { "title": "Will the favorite win?", "yesPrice": 0.91, "noPrice": 0.09, "volume": 25 }
+      }
+    }
+  ],
+  "expect": {
+    "data": {
+      "source": "gambit",
+      "data": {
+        "market": {
+          "title": "Will the favorite win?", "slug": "heavy-favorite",
+          "yes": "91%", "no": "9%", "volume_usd": 25.0
+        },
+        "bookmaker_comparison": null,
+        "risks": ["Thin volume.", "Heavy favorite — low return."]
+      }
+    }
+  }
+}

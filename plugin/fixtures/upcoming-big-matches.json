@@ -1,0 +1,67 @@
+{
+  "tool": "get_upcoming_big_matches",
+  "args": { "region": "us,uk" },
+  "secrets": { "ODDS_API_KEY": "fixture-not-a-key" },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET", "host": "api.the-odds-api.com", "path": "/v4/sports/soccer_fifa_world_cup/odds/",
+        "raw_query": "regions=us%2Cuk&markets=h2h&oddsFormat=decimal&apiKey=fixture-not-a-key",
+        "headers": { "accept": "*/*" }
+      },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": [
+          {
+            "home_team": "Argentina", "away_team": "Algeria", "commence_time": "2026-06-17T22:00:00Z",
+            "bookmakers": [
+              { "markets": [{ "outcomes": [{ "name": "Argentina", "price": 1.25 }, { "name": "Algeria", "price": 5.0 }] }] },
+              { "markets": [{ "outcomes": [{ "name": "Argentina", "price": 1.2 }, { "name": "Algeria", "price": 5.75 }] }] }
+            ]
+          },
+          { "home_team": "England", "away_team": "Croatia", "commence_time": "2026-06-18T00:00:00Z", "bookmakers": [] }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET", "host": "api.limitless.exchange", "path": "/markets/search",
+        "raw_query": "query=Argentina%20Algeria&limit=3", "headers": { "accept": "*/*" }
+      },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": [{ "title": "Will Argentina beat Algeria?", "slug": "argentina-vs-algeria", "yesPrice": 0.60 }]
+      }
+    },
+    {
+      "request": {
+        "method": "GET", "host": "api.limitless.exchange", "path": "/markets/search",
+        "raw_query": "query=England%20Croatia&limit=3", "headers": { "accept": "*/*" }
+      },
+      "reply": { "status": 503, "headers": { "content-type": "text/plain" }, "body": "Search unavailable" }
+    }
+  ],
+  "expect": {
+    "data": {
+      "source": "gambit",
+      "data": {
+        "sport": "soccer_fifa_world_cup", "total_matches": 2, "with_markets": 1,
+        "matches": [
+          {
+            "match": "Argentina vs Algeria", "kickoff": "2026-06-17T22:00:00Z", "bookmakers": 2,
+            "best_odds": { "home": "1.25", "away": "5.75" },
+            "limitless_markets": [{
+              "title": "Will Argentina beat Algeria?", "slug": "argentina-vs-algeria",
+              "limitless_yes": "60%", "bookmaker_prob": "80%", "edge": "+20.0%", "is_value": true
+            }],
+            "has_market": true
+          },
+          {
+            "match": "England vs Croatia", "kickoff": "2026-06-18T00:00:00Z", "bookmakers": 0,
+            "best_odds": { "home": "0.00", "away": "0.00" }, "limitless_markets": [], "has_market": false
+          }
+        ]
+      }
+    }
+  }
+}

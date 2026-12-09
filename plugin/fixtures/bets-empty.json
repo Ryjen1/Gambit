@@ -1,0 +1,24 @@
+{
+  "tool": "get_my_bets_summary",
+  "args": { "api_key": "fixture-not-a-limitless-key" },
+  "secrets": { "LIMITLESS_API_SECRET": "AA==" },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET", "host": "api.limitless.exchange", "path": "/portfolio/positions",
+        "headers": { "accept": "*/*", "lmts-api-key": "fixture-not-a-limitless-key", "content-type": null },
+        "header_signed_by": "LIMITLESS_API_SECRET"
+      },
+      "reply": { "status": 200, "headers": { "content-type": "application/json" }, "body": [] }
+    }
+  ],
+  "expect": {
+    "data": {
+      "source": "gambit",
+      "data": {
+        "positions": [], "count": 0,
+        "summary": "You have 0 open bets. Invested: $-0.00. Value: $-0.00. P&L: +$0.00."
+      }
+    }
+  }
+}

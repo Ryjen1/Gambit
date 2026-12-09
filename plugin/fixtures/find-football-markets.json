@@ -1,0 +1,49 @@
+{
+  "tool": "find_football_markets",
+  "args": { "query": "World Cup & fútbol" },
+  "secrets": { "LIMITLESS_API_KEY": "fixture-not-a-limitless-key" },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET", "host": "api.limitless.exchange", "path": "/markets/search",
+        "raw_query": "query=World%20Cup%20%26%20f%C3%BAtbol&limit=10",
+        "headers": { "accept": "*/*", "lmts-api-key": "fixture-not-a-limitless-key", "lmts-timestamp": null, "lmts-signature": null }
+      },
+      "reply": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": [
+          {
+            "title": "Will Argentina beat Algeria?", "slug": "argentina-vs-algeria",
+            "yesPrice": 0.71, "noPrice": 0.29, "volume": 350,
+            "endDate": "2026-06-17T22:00:00Z"
+          },
+          {
+            "question": "Will England beat Croatia?", "slug": "england-vs-croatia",
+            "outcomePrices": [0.62, 0.38], "volume24hr": 100
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "data": {
+      "source": "gambit",
+      "data": {
+        "query": "World Cup & fútbol", "count": 2,
+        "markets": [
+          {
+            "title": "Will Argentina beat Algeria?", "slug": "argentina-vs-algeria",
+            "yes": "71%", "no": "29%", "volume_usd": 350.0,
+            "expires": "2026-06-17T22:00:00Z", "has_liquidity": true
+          },
+          {
+            "title": "Will England beat Croatia?", "slug": "england-vs-croatia",
+            "yes": "62%", "no": "38%", "volume_usd": 100.0,
+            "expires": "", "has_liquidity": false
+          }
+        ]
+      }
+    }
+  }
+}

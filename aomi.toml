@@ -1,0 +1,5 @@
+[project]
+publisher = "ryjen1"
+
+[[packages]]
+path = "plugin"

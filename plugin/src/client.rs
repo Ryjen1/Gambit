@@ -1,4 +1,6 @@
 use crate::auth;
+use aomi_sdk::{Result, err, http as sandbox_http};
+use http::StatusCode;
 use serde_json::Value;
 
 const LIMITLESS_URL: &str = "https://api.limitless.exchange";
@@ -8,102 +10,88 @@ const ODDS_API_URL: &str = "https://api.the-odds-api.com/v4";
 // Limitless API — public endpoints
 // ============================================================================
 
-pub(crate) async fn limitless_public(path: &str) -> Result<Value, String> {
-    let url = format!("{LIMITLESS_URL}{path}");
-    let resp = reqwest::Client::new()
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| format!("[gambit] Limitless HTTP: {e}"))?;
-    let status = resp.status();
-    let body = resp
-        .text()
-        .await
-        .map_err(|e| format!("[gambit] body read: {e}"))?;
-    if !status.is_success() {
-        return Err(format!("[gambit] {path} → {status}: {body}"));
-    }
-    serde_json::from_str(&body).map_err(|e| {
-        format!(
-            "[gambit] JSON parse ({e}): {}",
-            body.chars().take(200).collect::<String>()
-        )
-    })
+pub(crate) async fn limitless_public(path: &str) -> Result<Value> {
+    send_json(
+        sandbox_http::get(format!("{LIMITLESS_URL}{path}")),
+        "Limitless HTTP",
+        path,
+        "JSON parse",
+    )
+    .await
 }
 
 // ============================================================================
-// Limitless API — HMAC-signed endpoints
+// Limitless API — HMAC-signed portfolio read
 // ============================================================================
 
-pub(crate) async fn limitless_signed(
-    api_key: &str,
-    api_secret: &str,
-    method: &str,
-    path: &str,
-    body: &str,
-) -> Result<Value, String> {
+pub(crate) async fn limitless_positions(
+    api_key: Option<&str>,
+    api_secret: Option<&str>,
+) -> Result<Value> {
+    let path = "/portfolio/positions";
+    let api_key = auth::credential_override("LIMITLESS_API_KEY", api_key)?;
     let timestamp = auth::iso_timestamp();
-    let signature = auth::sign(api_secret, &timestamp, method, path, body)
-        .map_err(|e| format!("[gambit] HMAC sign: {e}"))?;
-    let url = format!("{LIMITLESS_URL}{path}");
+    let signature = auth::sign(api_secret, &timestamp, "GET", path, "")?;
 
-    let client = reqwest::Client::new();
-    let req = match method {
-        "POST" => client
-            .post(&url)
-            .header("content-type", "application/json")
-            .body(body.to_string()),
-        _ => client.get(&url),
+    let req = sandbox_http::get(format!("{LIMITLESS_URL}{path}"));
+    let req = match api_key {
+        Some(key) => req.header("lmts-api-key", key),
+        None => req, // The host injects the configured key.
     };
-
-    let resp = req
-        .header("lmts-api-key", api_key)
-        .header("lmts-timestamp", &timestamp)
-        .header("lmts-signature", &signature)
-        .send()
-        .await
-        .map_err(|e| format!("[gambit] signed HTTP: {e}"))?;
-
-    let status = resp.status();
-    let resp_body = resp
-        .text()
-        .await
-        .map_err(|e| format!("[gambit] body read: {e}"))?;
-    if !status.is_success() {
-        return Err(format!("[gambit] signed {path} → {status}: {resp_body}"));
-    }
-    serde_json::from_str(&resp_body).map_err(|e| {
-        format!(
-            "[gambit] JSON ({e}): {}",
-            resp_body.chars().take(200).collect::<String>()
-        )
-    })
+    let req = req
+        .header("lmts-timestamp", timestamp)
+        .header("lmts-signature", signature);
+    send_json(req, "signed HTTP", &format!("signed {path}"), "JSON").await
 }
 
 // ============================================================================
 // The Odds API — real-world bookmaker odds
 // ============================================================================
 
-pub(crate) async fn odds_api(path: &str, api_key: &str) -> Result<Value, String> {
-    let sep = if path.contains('?') { "&" } else { "?" };
-    let url = format!("{ODDS_API_URL}{path}{sep}apiKey={api_key}");
-    let resp = reqwest::Client::new()
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| format!("[gambit] Odds API HTTP: {e}"))?;
+pub(crate) async fn odds_api(path: &str, api_key: Option<&str>) -> Result<Value> {
+    let req = sandbox_http::get(format!("{ODDS_API_URL}{path}"));
+    let req = match auth::credential_override("ODDS_API_KEY", api_key)? {
+        Some(key) => req.query(&[("apiKey", key)]),
+        None => req, // The host adds the configured key to the query.
+    };
+    send_json(
+        req,
+        "Odds API HTTP",
+        &format!("Odds API {path}"),
+        "JSON parse",
+    )
+    .await
+}
+
+async fn send_json(
+    req: sandbox_http::RequestBuilder,
+    http_label: &str,
+    status_label: &str,
+    json_label: &str,
+) -> Result<Value> {
+    let resp = req.header("accept", "*/*").send().await.map_err(|e| {
+        err(
+            "upstream_http",
+            format!("[gambit] {http_label}: {}", e.message),
+        )
+    })?;
     let status = resp.status();
-    let body = resp
-        .text()
-        .await
-        .map_err(|e| format!("[gambit] body read: {e}"))?;
-    if !status.is_success() {
-        return Err(format!("[gambit] Odds API {path} → {status}: {body}"));
+    let body = String::from_utf8_lossy(resp.bytes());
+    if !(200..300).contains(&status) {
+        let status = StatusCode::from_u16(status)
+            .map_or_else(|_| status.to_string(), |status| status.to_string());
+        return Err(err(
+            "upstream_status",
+            format!("[gambit] {status_label} → {status}: {body}"),
+        ));
     }
     serde_json::from_str(&body).map_err(|e| {
-        format!(
-            "[gambit] JSON parse ({e}): {}",
-            body.chars().take(200).collect::<String>()
+        err(
+            "invalid_json",
+            format!(
+                "[gambit] {json_label} ({e}): {}",
+                body.chars().take(200).collect::<String>()
+            ),
         )
     })
 }

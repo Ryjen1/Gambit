@@ -1,0 +1,6 @@
+{
+  "tool": "place_bet_simplified",
+  "args": { "amount_usd": 0.99, "slug": "argentina-vs-algeria", "outcome": "YES" },
+  "exchanges": [],
+  "expect": { "error": "min_bet" }
+}

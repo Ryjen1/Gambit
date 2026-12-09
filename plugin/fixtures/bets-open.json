@@ -1,0 +1,40 @@
+{
+  "tool": "get_my_bets_summary",
+  "args": {},
+  "secrets": { "LIMITLESS_API_KEY": "fixture-not-a-limitless-key", "LIMITLESS_API_SECRET": "AA==" },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET", "host": "api.limitless.exchange", "path": "/portfolio/positions",
+        "headers": { "accept": "*/*", "lmts-api-key": "fixture-not-a-limitless-key", "content-type": null },
+        "header_signed_by": "LIMITLESS_API_SECRET"
+      },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": [
+          { "market": "Will Argentina win?", "outcome": "YES", "avgPrice": 0.25, "currentPrice": 0.5, "size": 8 },
+          { "marketTitle": "Will France win?", "outcome": "NO", "entryPrice": 0.75, "currentPrice": 0.5, "size": 4 }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "data": {
+      "source": "gambit",
+      "data": {
+        "count": 2,
+        "positions": [
+          {
+            "market": "Will Argentina win?", "outcome": "YES", "shares": "8.00",
+            "entry": "25%", "current": "50%", "cost": "$2.00", "value": "$4.00", "pnl": "+$2.00"
+          },
+          {
+            "market": "Will France win?", "outcome": "NO", "shares": "4.00",
+            "entry": "75%", "current": "50%", "cost": "$3.00", "value": "$2.00", "pnl": "$-1.00"
+          }
+        ],
+        "summary": "You have 2 open bets. Invested: $5.00. Value: $6.00. P&L: +$1.00."
+      }
+    }
+  }
+}

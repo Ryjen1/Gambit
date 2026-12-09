@@ -1,0 +1,56 @@
+{
+  "tool": "analyze_value_bet",
+  "args": { "slug": "argentina-vs-algeria", "home_team": "argentina" },
+  "secrets": { "ODDS_API_KEY": "fixture-not-a-key" },
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET", "host": "api.limitless.exchange", "path": "/markets/argentina-vs-algeria",
+        "headers": { "accept": "*/*", "lmts-api-key": null, "lmts-timestamp": null, "lmts-signature": null }
+      },
+      "reply": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": { "title": "Will Argentina beat Algeria?", "yesPrice": 0.35, "noPrice": 0.65, "volume": 450 }
+      }
+    },
+    {
+      "request": {
+        "method": "GET", "host": "api.the-odds-api.com", "path": "/v4/sports/soccer_fifa_world_cup/odds/",
+        "raw_query": "regions=us,uk,eu&markets=h2h&oddsFormat=decimal&apiKey=fixture-not-a-key",
+        "headers": { "accept": "*/*" }
+      },
+      "reply": {
+        "status": 200,
+        "headers": { "content-type": "application/json" },
+        "body": [
+          { "home_team": "England", "away_team": "Croatia", "bookmakers": [] },
+          {
+            "home_team": "Argentina", "away_team": "Algeria",
+            "bookmakers": [
+              { "markets": [{ "outcomes": [{ "name": "Argentina", "price": 1.5 }] }] },
+              { "markets": [{ "outcomes": [{ "name": "Argentina", "price": 2.0 }, { "name": "Algeria", "price": 3.5 }] }] }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "data": {
+      "source": "gambit",
+      "data": {
+        "market": {
+          "title": "Will Argentina beat Algeria?", "slug": "argentina-vs-algeria",
+          "yes": "35%", "no": "65%", "volume_usd": 450.0
+        },
+        "bookmaker_comparison": {
+          "home": "Argentina", "away": "Algeria", "bookmaker_decimal": "2.00",
+          "bookmaker_prob": "50%", "limitless_yes": "35%", "edge": "+15.0%", "is_value": true,
+          "recommendation": "STRONG VALUE — Limitless underprices YES by 15%. Consider BUY YES."
+        },
+        "risks": []
+      }
+    }
+  }
+}

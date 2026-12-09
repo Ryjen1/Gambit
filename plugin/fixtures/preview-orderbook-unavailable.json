@@ -1,0 +1,30 @@
+{
+  "tool": "place_bet_simplified",
+  "args": { "amount_usd": 5, "slug": "argentina-vs-algeria", "outcome": "YES" },
+  "exchanges": [
+    {
+      "request": { "method": "GET", "host": "api.limitless.exchange", "path": "/markets/argentina-vs-algeria", "headers": { "accept": "*/*" } },
+      "reply": {
+        "status": 200, "headers": { "content-type": "application/json" },
+        "body": { "title": "Will Argentina beat Algeria?", "yesPrice": 0.5, "noPrice": 0.5, "volume": 30 }
+      }
+    },
+    {
+      "request": { "method": "GET", "host": "api.limitless.exchange", "path": "/markets/argentina-vs-algeria/orderbook", "headers": { "accept": "*/*" } },
+      "reply": { "status": 503, "headers": { "content-type": "text/plain" }, "body": "Orderbook unavailable" }
+    }
+  ],
+  "expect": {
+    "data": {
+      "source": "gambit",
+      "data": {
+        "stage": "preview", "message": "PREVIEW only. No order placed.",
+        "market": { "title": "Will Argentina beat Algeria?", "slug": "argentina-vs-algeria" },
+        "bet": { "outcome": "YES", "price": "50%", "amount": "$5.00", "shares": "10.00" },
+        "potential": { "payout": "$10.00", "profit": "$5.00", "return_pct": "100.0%" },
+        "liquidity": { "volume_usd": 30.0, "depth_shares": 0.0 },
+        "warnings": ["Low volume.", "Orderbook depth unavailable. Liquidity could not be verified."]
+      }
+    }
+  }
+}
