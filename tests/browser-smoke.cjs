@@ -4,7 +4,8 @@ const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || "playwright-core");
 
-const local = "http://localhost:3000";
+const local = new URL(process.env.GAMBIT_TEST_URL || "http://localhost:3000").origin;
+const localHost = new URL(local).host;
 const staging = "https://staging.aomi.chat";
 const address = "0x000000000000000000000000000000000000dEaD";
 const token = "mock_account_token";
@@ -16,6 +17,41 @@ const previewPrompt = "Preview $5 USDC on the first outcome (YES) for this marke
 const quoteList = 'dl[aria-label="Indicative market prices"]';
 const marketCards = (page) => page.getByRole("link", { name: /^View market: / });
 const previewLink = (page) => page.getByRole("link", { name: /^Preview \$5 on/ });
+const signInButton = (page) => page.getByRole("button", { name: /^sign in with wallet$/i });
+const signOutButton = (page) => page.getByRole("button", { name: /^sign out$/i });
+const chatField = (page) => page.getByRole("textbox", { name: "Staging chat message" });
+
+async function assertInViewport(locator) {
+  const fits = await locator.evaluate((element) => {
+    const { top, left, bottom, right } = element.getBoundingClientRect();
+    return top >= 0 && left >= 0 && bottom <= window.innerHeight && right <= window.innerWidth;
+  });
+  assert.ok(fits, `${locator} must fit in the viewport`);
+}
+
+async function assertChatHeader(page) {
+  const header = page.getByRole("banner");
+  const nav = header.getByRole("navigation", { name: "Main navigation" });
+  assert.equal(await header.getByRole("link", { name: "Gambit Explore" }).getAttribute("href"), "/");
+  assert.equal(await nav.getByRole("link", { name: "Explore", exact: true }).getAttribute("href"), "/");
+  assert.equal(await nav.locator('[aria-current="page"]').innerText(), "Chat");
+  await assertInViewport(nav);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "Chat must not overflow horizontally");
+}
+
+async function installMockWallet(page) {
+  await page.evaluate(({ address, signature }) => {
+    window.walletCalls = [];
+    window.ethereum = {
+      async request({ method, params }) {
+        window.walletCalls.push({ method, params });
+        if (method === "eth_requestAccounts") return [address];
+        if (method === "personal_sign") return signature;
+        throw new Error(`Unexpected wallet method ${method}`);
+      },
+    };
+  }, { address, signature });
+}
 
 async function marketDetails(page) {
   const rules = page.getByRole("region", { name: "Resolution rules" });
@@ -95,7 +131,7 @@ async function openMarket(page) {
   assert.equal(await previewLink(page).getAttribute("href"), `/chat?market=${market.slug}&ask=preview`);
 
   await page.getByRole("link", { name: "Ask Gambit", exact: true }).click();
-  await page.getByRole("button", { name: /^sign in with wallet$/i }).waitFor();
+  await signInButton(page).waitFor();
   const chatUrl = new URL(page.url());
   assert.equal(chatUrl.pathname, "/chat");
   assert.equal(chatUrl.searchParams.get("market"), market.slug);
@@ -133,7 +169,7 @@ async function main() {
       wallet_attempt: null, action: { kind: "sign", payload: { kind: "evm_message", signer: address, message: "mock commit only" } },
     });
 
-    await context.route("**/*", async (route) => {
+    const routeBrowser = async (route) => {
       const request = route.request();
       const method = request.method();
       const url = new URL(request.url());
@@ -158,7 +194,7 @@ async function main() {
         if (method === "POST" && path === "/api/auth/widget/siwe/nonce") {
           assert.equal(headers.authorization, undefined);
           assert.deepEqual(request.postDataJSON(), { wallet_address: address, chain_id: 8453 });
-          return await json({ domain: "localhost:3000", uri: local, nonce,
+          return await json({ domain: localHost, uri: local, nonce,
             issued_at: new Date().toISOString(), expiration_time: new Date(Date.now() + 120000).toISOString() });
         }
         if (method === "POST" && path === "/api/auth/widget/siwe/verify") {
@@ -167,7 +203,7 @@ async function main() {
           assert.equal(body.wallet_address, address);
           assert.equal(body.chain_id, 8453);
           assert.equal(body.signature, signature);
-          assert.match(body.message, /^localhost:3000 wants you to sign in with your Ethereum account:/);
+          assert.ok(body.message.startsWith(`${localHost} wants you to sign in with your Ethereum account:\n`));
           assert.ok(body.message.includes(`\nURI: ${local}\n`));
           assert.ok(body.message.includes(`\nNonce: ${nonce}\n`));
           return await json({ access_token: token, expires_at: Math.ceil(Date.now() / 1000) + 3600 });
@@ -256,42 +292,35 @@ async function main() {
         failures.push(error.message);
         await route.abort().catch(() => {});
       }
-    });
+    };
+    await context.route("**/*", routeBrowser);
 
     const page = await context.newPage();
     page.setDefaultTimeout(12000);
     page.on("pageerror", (error) => pageErrors.push(error.message));
     const visible = (text) => page.getByText(text, { exact: true }).waitFor();
     const alert = page.getByRole("alert").filter({ hasText: "Staging Chat" });
-    const field = page.getByRole("textbox", { name: "Staging chat message" });
+    const field = chatField(page);
     const submit = page.getByRole("button", { name: "Send message", exact: true });
-    const signIn = page.getByRole("button", { name: /^sign in with wallet$/i });
+    const signIn = signInButton(page);
     const send = async (text) => { await field.fill(text); await submit.click(); };
     const active = (path) => page.waitForResponse((response) => response.url() === `${staging}${path}` && response.ok());
     const signOut = async () => {
-      await Promise.all([active("/api/auth/widget/session"), page.getByRole("button", { name: /^sign out$/i }).click()]);
+      await Promise.all([active("/api/auth/widget/session"), signOutButton(page).click()]);
       await signIn.waitFor();
     };
     const expired = () => alert.getByText(/Your staging session expired/).waitFor();
 
     try {
       market = await openMarket(page);
+      await assertChatHeader(page);
+      await assertInViewport(signIn);
       assert.deepEqual(paths, []);
       assert.equal(await page.evaluate(() => typeof window.ethereum), "undefined");
       assert.equal(await field.count(), 0);
       console.log(`PASS: mobile Explore → ${market.slug} rules → Ask Gambit without a wallet or Aomi request`);
 
-      await page.evaluate(({ address, signature }) => {
-        window.walletCalls = [];
-        window.ethereum = {
-          async request({ method, params }) {
-            window.walletCalls.push({ method, params });
-            if (method === "eth_requestAccounts") return [address];
-            if (method === "personal_sign") return signature;
-            throw new Error(`Unexpected wallet method ${method}`);
-          },
-        };
-      }, { address, signature });
+      await installMockWallet(page);
       await signIn.click();
       await field.waitFor();
       assert.equal(await field.inputValue(), rulesPrompt);
@@ -329,6 +358,16 @@ async function main() {
       await visible("Gambit tools: gambit_place_bet_simplified");
       assert.equal(starts[0].sessionId, starts[1].sessionId);
       console.log("PASS: Library gate, exact slug/rules/outcomes, release-1 warning, and same-thread preview");
+
+      await page.setViewportSize({ width: 320, height: 420 });
+      await assertChatHeader(page);
+      await assertInViewport(signOutButton(page));
+      await assertInViewport(field);
+      await assertInViewport(submit);
+      assert.ok(await page.getByRole("region", { name: "Conversation" }).evaluate((pane) => pane.scrollHeight > pane.clientHeight));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight), "Only the conversation should need to scroll");
+      await page.setViewportSize({ width: 390, height: 844 });
+      console.log("PASS: short and narrow Chat viewport keeps navigation and composer in view");
 
       for (const [index, kind] of turnKinds.slice(2, 6).entries()) {
         await send(`Mock read-only request ${kind}`);
@@ -374,8 +413,36 @@ async function main() {
         "eth_requestAccounts", "personal_sign", "eth_requestAccounts", "personal_sign",
       ]);
       await signOut();
-      assert.deepEqual(pageErrors, []);
       console.log("PASS: expired session and sign-out do not prompt the wallet again; no execution endpoints called");
+
+      const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
+      await desktop.route("**/*", routeBrowser);
+      desktop.on("pageerror", (error) => pageErrors.push(error.message));
+      const beforeDesktop = paths.length;
+      const background = (locator) => locator.evaluate((element) => getComputedStyle(element).backgroundColor);
+      const header = desktop.getByRole("banner");
+      assert.equal((await desktop.goto(local)).status(), 200);
+      const headerFill = await background(header);
+      const primaryFill = await background(desktop.getByRole("button", { name: "Search", exact: true }));
+      await header.getByRole("link", { name: "Chat", exact: true }).click();
+      const desktopSignIn = signInButton(desktop);
+      await desktopSignIn.waitFor();
+      await assertChatHeader(desktop);
+      await assertInViewport(desktopSignIn);
+      assert.equal(await background(header), headerFill);
+      assert.equal(await background(desktopSignIn), primaryFill);
+      assert.equal(paths.length, beforeDesktop);
+
+      await installMockWallet(desktop);
+      await desktopSignIn.click();
+      const desktopField = chatField(desktop);
+      await desktopField.waitFor();
+      await assertInViewport(desktopField);
+      await assertInViewport(signOutButton(desktop));
+      assert.equal(await desktopField.inputValue(), "");
+      assert.deepEqual(paths.slice(beforeDesktop), ["POST /api/auth/widget/siwe/nonce", "POST /api/auth/widget/siwe/verify"]);
+      assert.deepEqual(pageErrors, []);
+      console.log("PASS: desktop Explore and Chat share the same header and controls; sign-in opens an empty chat without starting a turn");
     } finally {
       assert.deepEqual(failures, [], "All browser requests must have matched the protocol mocks");
     }

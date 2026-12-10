@@ -112,7 +112,7 @@ node "$pw_dir/package/cli.js" install chromium
 PLAYWRIGHT_CORE="$pw_dir/package" node tests/browser-smoke.cjs
 ```
 
-[`tests/browser-smoke.cjs`](../tests/browser-smoke.cjs) uses live public Limitless data, with the browser set to a 390px-wide mobile viewport. It opens a group’s child rules even when the group doesn’t show child quotes, then selects a currently priced individual market for the chat preview. The wallet is absent until a mock is installed for sign-in. The browser intercepts all Aomi calls; no live staging account, wallet signature, API keys, or real orders are used. The smoke test can fail if the live feed is down or has no suitable group or priced market.
+[`tests/browser-smoke.cjs`](../tests/browser-smoke.cjs) uses live public Limitless data. It opens a group’s child rules even when quotes are missing, then selects a priced market for the chat preview. It also checks the shared header and Chat layout on desktop and mobile. All wallet and Aomi calls are mocked; no live staging account, wallet signature, API keys, or real orders are used. The test can fail if the live feed is down or has no suitable group or priced market. Set `GAMBIT_TEST_URL` if the local server runs on a different port.
 
 ## Staging release 1
 

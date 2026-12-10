@@ -52,7 +52,7 @@ Limitless does not document a read-only scoped token. You do not need to create 
 
 ## Development
 
-- `npm test` checks the response parser. `npm run build` validates the Next.js app. The [mobile browser smoke test](plugin/README.md#browser-smoke-test) uses live public markets and mock staging and wallet responses.
+- `npm test` checks the response parser. `npm run build` validates the Next.js app. The [browser smoke test](plugin/README.md#browser-smoke-test) uses live public markets and mock staging and wallet responses.
 - See [plugin/README.md](plugin/README.md#build-and-test-locally) for the SDK 8 Git pin, Rust 1.98 `wasm32-wasip2` build, Aomi CLI 2.0.1, and exact sandbox exchanges.
 
 Originally built for [OpenPandora Early Forge](https://t.me/openpandora) using the [Aomi SDK](https://github.com/aomi-labs/aomi-sdk). MIT licensed.

@@ -1,24 +1,14 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowDownRightIcon, ArrowUpRightIcon, GlobeAltIcon } from "@heroicons/react/24/outline";
+import { ArrowDownRightIcon, GlobeAltIcon } from "@heroicons/react/24/outline";
 import { deadlineLabel, marketHref, quoteLabel, volumeLabel, type Market } from "@/lib/limitless-market";
 import styles from "@/app/markets.module.css";
+import { SiteHeader } from "./SiteHeader";
 
 export function MarketShell({ children }: { children: ReactNode }) {
   return (
     <div className={styles.shell}>
-      <header className={styles.header}>
-        <div className={`${styles.wrap} ${styles.headerInner}`}>
-          <Link href="/" className={styles.brand} aria-label="Gambit Explore">
-            <span className={styles.brandMark} aria-hidden="true">G</span>
-            <span>Gambit</span>
-          </Link>
-          <nav aria-label="Main navigation" className={styles.mainNav}>
-            <Link href="/" className={styles.navItem}>Explore</Link>
-            <Link href="/chat" className={styles.navChat}>Chat <ArrowUpRightIcon aria-hidden="true" /></Link>
-          </nav>
-        </div>
-      </header>
+      <SiteHeader />
       <main className={styles.wrap} id="main-content">{children}</main>
       <footer className={`${styles.wrap} ${styles.footer}`}>
         <span><GlobeAltIcon aria-hidden="true" /> Market data from Limitless on Base</span>

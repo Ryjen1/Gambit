@@ -2,27 +2,37 @@
   --line: #222d40;
   --panel: #101725;
   --muted: #a2adc2;
+  --copy: #c7d1e2;
   --blue: #87b7ff;
   --green: #76e3b4;
+  --rose: #f6adbe;
+  --rose-fill: #342435;
+  --brand-fill: #9fc6ff;
+  --brand-hover: #c0d9ff;
+  --brand-ink: #101a2c;
+  --control-fill: #111a2c;
+  --control-line: #344665;
+  --header-fill: #0a101bf2;
   min-height: 100dvh;
-  background: radial-gradient(ellipse 75% 400px at 72% 8%, #122644 0%, transparent 100%), #0a0f19;
+  background: radial-gradient(ellipse 75% 400px at 72% 8%, #122644 0%, transparent 100%), var(--bg-base);
   line-height: 1.5;
 }
 
 .wrap { width: min(100% - 48px, 1184px); margin-inline: auto; }
-.header { border-bottom: 1px solid var(--line); background: #0a101bf2; }
+.header { flex: none; border-bottom: 1px solid var(--line); background: var(--header-fill); }
 .headerInner { min-height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .brand, .mainNav, .navChat, .primaryButton, .secondaryButton, .back, .sourceLink, .eventLink { display: inline-flex; align-items: center; gap: 9px; }
 .brand { font-size: 21px; font-weight: 700; letter-spacing: -0.035em; }
 .brandMark {
   display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px;
-  color: #0a1426; background: #9fc6ff; font-weight: 700; box-shadow: 0 1px 15px #528ffa3d;
+  color: var(--brand-ink); background: var(--brand-fill); font-weight: 700; box-shadow: 0 1px 15px #528ffa3d;
 }
 .mainNav { gap: 20px; font-size: 14px; }
 .navItem { color: var(--muted); }
 .navChat { padding: 7px 12px; border: 1px solid #334462; border-radius: 8px; }
+.navChat[aria-current] { background: #1b2a43; color: #d4e5ff; }
 .navChat svg, .search button svg, .cardMeta svg, .secondaryButton svg, .sourceLink svg, .eventLink svg, .back svg, .outcomes svg, .footer svg { width: 16px; height: 16px; flex: none; }
-.navItem:hover, .navChat:hover, .back:hover { color: var(--blue); }
+.navItem:hover, a.navChat:hover, .back:hover { color: var(--blue); }
 
 .intro { padding-block: clamp(55px, 8vw, 106px) clamp(44px, 6vw, 72px); }
 .eyebrow, .kicker { color: var(--blue); font: 500 10px/1.5 "JetBrains Mono", monospace; letter-spacing: 0.14em; }
@@ -30,10 +40,10 @@
 .eyebrow > span { height: 6px; width: 6px; background: var(--blue); transform: rotate(45deg); }
 .intro h1, .detailHeader h1 { font-size: clamp(44px, 6vw, 81px); line-height: 1; letter-spacing: -0.068em; margin-top: 15px; max-width: 1000px; }
 .intro h1 em { color: var(--blue); font-style: normal; }
-.introCopy { color: #c7d1e2; font-size: clamp(16px, 2vw, 19px); max-width: 500px; margin-top: 18px; }
+.introCopy { color: var(--copy); font-size: clamp(16px, 2vw, 19px); max-width: 500px; margin-top: 18px; }
 .search {
   display: flex; align-items: center; gap: 12px; max-width: 585px; margin-top: 29px;
-  padding: 6px 6px 6px 15px; border: 1px solid #344665; border-radius: 12px; background: #111a2c;
+  padding: 6px 6px 6px 15px; border: 1px solid var(--control-line); border-radius: 12px; background: var(--control-fill);
 }
 .search:focus-within { border-color: var(--blue); }
 .search > svg { flex: none; width: 20px; height: 20px; color: var(--blue); }
@@ -41,9 +51,9 @@
 .search input::placeholder { color: var(--muted); }
 .search button, .primaryButton {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  color: #101a2c; background: #9fc6ff; padding: 8px 15px; border-radius: 8px; font-weight: 650; white-space: nowrap;
+  color: var(--brand-ink); background: var(--brand-fill); padding: 8px 15px; border-radius: 8px; font-weight: 650; white-space: nowrap;
 }
-.search button:hover, .primaryButton:hover { background: #c0d9ff; }
+.search button:hover, .primaryButton:hover:not(:disabled) { background: var(--brand-hover); }
 .introHint { font-size: 12px; margin-top: 10px; color: var(--muted); }
 
 .board { padding-bottom: 36px; min-height: 380px; }
@@ -73,7 +83,7 @@
 .quotes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .quotes div, .optionSummary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 10px; border-radius: 7px; }
 .firstQuote { background: #15332f; color: var(--green); }
-.secondQuote { background: #342435; color: #f6adbe; }
+.secondQuote { background: var(--rose-fill); color: var(--rose); }
 .quotes dt { font-size: 12px; overflow-wrap: anywhere; min-width: 0; }
 .quotes dd { flex: none; font-weight: 650; font-variant-numeric: tabular-nums; }
 .quotes abbr { text-decoration: none; }
