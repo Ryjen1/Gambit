@@ -15,11 +15,15 @@ const release1 = "sha256:8a8622d0e7aa3570136ba005bb5be30d6957645215e18c0baf8de50
 const rulesPrompt = "Explain this market’s resolution rules in plain English.";
 const previewPrompt = "Preview $5 USDC on the first outcome (YES) for this market. Do not place it.";
 const quoteList = 'dl[aria-label="Indicative market prices"]';
+const libraryRead = "GET /api/account/packages";
+const signInAndCheck = ["POST /api/auth/widget/siwe/nonce", "POST /api/auth/widget/siwe/verify", libraryRead];
 const marketCards = (page) => page.getByRole("link", { name: /^View market: / });
 const previewLink = (page) => page.getByRole("link", { name: /^Preview \$5 on/ });
 const signInButton = (page) => page.getByRole("button", { name: /^sign in with wallet$/i });
 const signOutButton = (page) => page.getByRole("button", { name: /^sign out$/i });
 const chatField = (page) => page.getByRole("textbox", { name: "Staging chat message" });
+const inviteSetup = (page) => page.getByRole("region", { name: "Set up Gambit Chat" });
+const checkAccessButton = (page) => page.getByRole("button", { name: "Check access", exact: true });
 
 async function assertInViewport(locator) {
   const fits = await locator.evaluate((element) => {
@@ -212,6 +216,7 @@ async function main() {
         if (method === "DELETE" && path === "/api/auth/widget/session") return await route.fulfill({ status: 204, headers: cors });
         if (method === "GET" && path === "/api/account/packages") {
           if (library === "expired") return await json({ code: "unauthorized", message: "mock token expired" }, 401);
+          if (library === "offline") return await json({ code: "unavailable", message: "mock Library unavailable" }, 503);
           return await json({ packages: library === "missing" ? [] : [{ id: "ryjen1/gambit", enabled: library === "enabled", live: { digest: release1 } }] });
         }
         if (method === "POST" && path === "/v1/agent/chat") {
@@ -322,32 +327,63 @@ async function main() {
 
       await installMockWallet(page);
       await signIn.click();
-      await field.waitFor();
-      assert.equal(await field.inputValue(), rulesPrompt);
+      const setup = inviteSetup(page);
+      await setup.waitFor();
+      await setup.getByText("Activate package", { exact: true }).waitFor();
+      await setup.getByText(/sign in with the same wallet/).waitFor();
+      await setup.getByText(/Your draft hasn’t been sent/).waitFor();
+      assert.equal(await setup.getByRole("link", { name: "Open staging Aomi" }).getAttribute("href"), staging);
+      assert.equal(await field.count(), 0);
+      await assertInViewport(checkAccessButton(page));
       const calls = await page.evaluate(() => window.walletCalls);
       assert.deepEqual(calls.map((call) => call.method), ["eth_requestAccounts", "personal_sign"]);
       const signed = Buffer.from(calls[1].params[0].slice(2), "hex").toString();
       assert.match(signed, /Sign in to Aomi\./);
       assert.ok(signed.includes(`URI: ${local}`));
       assert.equal(calls[1].params[1].toLowerCase(), address.toLowerCase());
-      assert.deepEqual(paths, ["POST /api/auth/widget/siwe/nonce", "POST /api/auth/widget/siwe/verify"]);
+      assert.deepEqual(paths, signInAndCheck);
       const storage = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, document.cookie]));
       assert.ok(!storage.includes(token));
+
+      // Retry a failed lookup without treating it as a missing package.
+      library = "offline";
+      await checkAccessButton(page).click();
+      await page.getByRole("heading", { name: "Couldn’t check Chat access" }).waitFor();
+      assert.equal(await field.count(), 0);
+
+      // Activation and enabling happen in Aomi, not through a Gambit mutation.
+      library = "disabled";
+      await checkAccessButton(page).click();
+      const turnOn = page.getByRole("region", { name: "Turn on Gambit" });
+      await turnOn.waitFor();
+      assert.equal(await turnOn.getByText("Activate package", { exact: true }).count(), 0);
+      library = "enabled";
+      await checkAccessButton(page).click();
+      await field.waitFor();
+      assert.equal(await field.inputValue(), rulesPrompt);
+      assert.deepEqual(paths, [...signInAndCheck, libraryRead, libraryRead, libraryRead]);
       await page.getByRole("button", { name: previewPrompt, exact: true }).click();
       assert.equal(await field.inputValue(), previewPrompt);
+
+      // A stale ready screen must still check before sending, and keep edits
+      // when access is lost between checking and sending.
+      const beforeRecheck = paths.length;
+      library = "disabled";
+      await submit.click();
+      await turnOn.waitFor();
+      assert.equal(await field.count(), 0);
+      assert.equal(starts.length, 0);
+      library = "enabled";
+      await checkAccessButton(page).click();
+      await field.waitFor();
+      assert.equal(await field.inputValue(), previewPrompt);
+      assert.deepEqual(paths.slice(beforeRecheck), [libraryRead, libraryRead]);
       await page.getByRole("button", { name: rulesPrompt, exact: true }).click();
       assert.equal(await field.inputValue(), rulesPrompt);
-      assert.deepEqual(paths, ["POST /api/auth/widget/siwe/nonce", "POST /api/auth/widget/siwe/verify"]);
-      console.log("PASS: origin-bound SIWE only, in-memory bearer, and no auto-send from either draft");
+      assert.deepEqual(paths.slice(beforeRecheck), [libraryRead, libraryRead]);
+      assert.deepEqual(await page.evaluate(() => window.walletCalls), calls);
+      console.log("PASS: sign-in checks Library access, guides invite and enable states, and keeps the unsent draft on retry");
 
-      for (const unavailable of ["missing", "disabled"]) {
-        library = unavailable;
-        await Promise.all([active("/api/account/packages"), submit.click()]);
-        await alert.getByText(/Activate and turn on Gambit/).waitFor();
-        assert.equal(await field.inputValue(), rulesPrompt);
-        assert.equal(starts.length, 0);
-      }
-      library = "enabled";
       await submit.click();
       await visible("Mock explanation of the selected market.");
       await visible("Gambit tools: gambit_analyze_value_bet");
@@ -401,7 +437,7 @@ async function main() {
       await signIn.click();
       await field.waitFor();
       assert.equal(await field.inputValue(), previewPrompt);
-      assert.deepEqual(paths.slice(beforePreview), ["POST /api/auth/widget/siwe/nonce", "POST /api/auth/widget/siwe/verify"]);
+      assert.deepEqual(paths.slice(beforePreview), signInAndCheck);
       library = "expired";
       await Promise.all([
         page.waitForResponse((response) => response.url() === `${staging}/api/account/packages` && response.status() === 401),
@@ -433,16 +469,23 @@ async function main() {
       assert.equal(await background(desktopSignIn), primaryFill);
       assert.equal(paths.length, beforeDesktop);
 
+      library = "missing";
       await installMockWallet(desktop);
       await desktopSignIn.click();
+      const desktopSetup = inviteSetup(desktop);
+      await desktopSetup.waitFor();
+      await assertInViewport(desktopSetup);
+      assert.equal(await chatField(desktop).count(), 0);
+      library = "enabled";
+      await checkAccessButton(desktop).click();
       const desktopField = chatField(desktop);
       await desktopField.waitFor();
       await assertInViewport(desktopField);
       await assertInViewport(signOutButton(desktop));
       assert.equal(await desktopField.inputValue(), "");
-      assert.deepEqual(paths.slice(beforeDesktop), ["POST /api/auth/widget/siwe/nonce", "POST /api/auth/widget/siwe/verify"]);
+      assert.deepEqual(paths.slice(beforeDesktop), [...signInAndCheck, libraryRead]);
       assert.deepEqual(pageErrors, []);
-      console.log("PASS: desktop Explore and Chat share the same header and controls; sign-in opens an empty chat without starting a turn");
+      console.log("PASS: desktop Explore and Chat share the same header; setup opens an empty chat without starting a turn");
     } finally {
       assert.deepEqual(failures, [], "All browser requests must have matched the protocol mocks");
     }

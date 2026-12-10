@@ -11,7 +11,7 @@ import { base } from "viem/chains";
 import type { MarketChatContext } from "./market-context";
 
 export const STAGING_CHAT_URL = "https://staging.aomi.chat";
-const GAMBIT_PACKAGE = "ryjen1/gambit";
+export const GAMBIT_PACKAGE = "ryjen1/gambit";
 const LEGACY_LIMITLESS_RELEASE = "8a8622d0e7aa3570136ba005bb5be30d6957645215e18c0baf8de50d1ad0ef0e";
 
 export type StagingConnection = {
@@ -28,22 +28,24 @@ const stagingFetch: typeof fetch = (input, init) => {
   const url = new URL(request?.url ?? String(input));
   const method = init?.method ?? request?.method ?? "GET";
   const path = url.pathname;
+  const libraryRead = method === "GET" && path === "/api/account/packages";
   const allowed =
     (method === "POST" && (
       path === "/v1/agent/chat" ||
       /^\/api\/auth\/widget\/siwe\/(nonce|verify)$/.test(path) ||
       /^\/v1\/agent\/chat\/[a-f\d-]+\/interrupt$/.test(path)
     )) ||
-    (method === "GET" && (
-      path === "/api/account/packages" ||
-      /^\/v1\/agent\/chat\/[a-f\d-]+(?:\/stream)?$/.test(path)
-    )) ||
+    libraryRead ||
+    (method === "GET" && /^\/v1\/agent\/chat\/[a-f\d-]+(?:\/stream)?$/.test(path)) ||
     (method === "DELETE" && path === "/api/auth/widget/session");
 
   if (url.origin !== STAGING_CHAT_URL || !allowed) {
     throw new Error("This app only allows staging sign-in and read-only chat.");
   }
-  return fetch(input, { ...init, credentials: "omit", redirect: "error" });
+  const options: RequestInit = { ...init, credentials: "omit", redirect: "error" };
+  // Activation and enablement can change in the Aomi tab between reads.
+  if (libraryRead) options.cache = "no-store";
+  return fetch(input, options);
 };
 
 export async function connectToStaging(provider: EIP1193Provider): Promise<StagingConnection> {
@@ -88,13 +90,17 @@ export async function connectToStaging(provider: EIP1193Provider): Promise<Stagi
   }
 }
 
-export async function requireGambit(aomi: Aomi) {
+export type GambitAccess =
+  | { status: "missing" }
+  | { status: "disabled" }
+  | { status: "ready"; legacyLimitlessData: boolean };
+
+export async function getGambitAccess(aomi: Aomi): Promise<GambitAccess> {
   const { packages } = await aomi.account.packages.list();
-  const gambit = packages.find((pkg) => pkg.id === GAMBIT_PACKAGE && pkg.enabled);
-  if (!gambit) {
-    throw new Error("Activate and turn on Gambit (ryjen1/gambit) in the staging Library with this same account, then try again.");
-  }
-  return { legacyLimitlessData: gambit.live?.digest?.replace(/^sha256:/, "") === LEGACY_LIMITLESS_RELEASE };
+  const gambit = packages.find((pkg) => pkg.id === GAMBIT_PACKAGE);
+  if (!gambit) return { status: "missing" };
+  if (!gambit.enabled) return { status: "disabled" };
+  return { status: "ready", legacyLimitlessData: gambit.live?.digest?.replace(/^sha256:/, "") === LEGACY_LIMITLESS_RELEASE };
 }
 
 export function createStagingSession(aomi: Aomi, threadId: string) {
@@ -161,6 +167,6 @@ export function stagingError(error: unknown) {
   if ((error instanceof AgentApiError || error instanceof AomiApiError) && error.status === 402) {
     return "Aomi staging requires model credits for this account. Check Usage in staging Aomi Chat.";
   }
-  if (error instanceof TypeError) return "Could not reach staging Aomi. Reload the app at http://localhost:3000 and try again.";
+  if (error instanceof TypeError) return "Could not reach staging Aomi. Check your connection and try again.";
   return error instanceof Error ? error.message : "Could not connect to staging Aomi.";
 }

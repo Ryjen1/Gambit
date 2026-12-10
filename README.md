@@ -13,11 +13,11 @@ npm run dev
 
 1. Open [localhost:3000](http://localhost:3000). Browse a category from Limitless or search for a topic, then open a market. A group lists its individual outcomes; open one to see its own price and settlement rules.
 2. Select **Ask Gambit** to draft a question about the selected market. A price preview, where available, is also a draft. Nothing is sent until you press **Send**.
-3. Chat uses [staging Aomi](https://staging.aomi.chat). Turn on `ryjen1/gambit` in your staging **Library**, then sign in locally with that account’s linked wallet. The Sign-In with Ethereum prompt is for authentication only, not a transaction.
+3. Chat uses [staging Aomi](https://staging.aomi.chat). Sign in with your account’s linked wallet. If Chat shows a setup card, open staging Aomi with the same wallet, activate `ryjen1/gambit` in **Library** with a staging invite if needed, and turn it on. Back in Gambit, select **Check access**. This keeps your draft unsent. The wallet prompt signs a login message, not a transaction.
 
 Explore fetches public Limitless data server-side. Categories and markets come from the provider, not a seasonal list in the frontend. Search labels related results, and an unavailable feed is not shown as an empty one. Market quotes are indicative prices per $1 share, not guaranteed fills or a spot-price feed.
 
-**Staging status:** Release 1 is still live on staging. It can misread current Limitless search and portfolio responses as empty. Explore reads Limitless directly and does not depend on that release. The plugin fixes in this checkout have been tested locally but not published. See the [validation record](plugin/README.md#verification-output) and [known staging limitations](plugin/README.md#staging-release-1).
+**Staging status:** Gambit `0.1.1` (release 2) is live and unlisted on staging. New testers need a staging invite. Explore reads Limitless directly and doesn’t depend on Aomi. See the [validation record](plugin/README.md#verification-output) and [release 1 limitations](plugin/README.md#staging-release-1) for older replies.
 
 ## Aomi plugin
 

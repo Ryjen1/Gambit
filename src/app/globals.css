@@ -37,7 +37,7 @@ button { cursor: pointer; border: none; background: none; font: inherit; color: 
   display: grid; flex: 1; align-content: center; justify-items: center;
   padding-block: clamp(24px, 7vh, 80px);
 }
-.chat-gate-card, .chat-loading {
+.chat-gate-card, .chat-setup-card, .chat-loading {
   border: 1px solid var(--line); background: var(--panel); border-radius: 14px;
 }
 .chat-gate-card {
@@ -53,6 +53,17 @@ button { cursor: pointer; border: none; background: none; font: inherit; color: 
 .chat-gate-note { border-top: 1px solid var(--line); padding-top: 14px; color: var(--muted); font-size: 13px; }
 .chat-loading { display: flex; align-items: center; gap: 10px; padding: 14px 20px; color: var(--muted); }
 .chat-loading::before { content: ""; width: 6px; height: 6px; background: var(--blue); transform: rotate(45deg); }
+.chat-setup-card {
+  display: grid; gap: 12px; width: min(100%, 620px); align-self: center;
+  margin-block: clamp(6px, 3vh, 24px); padding: clamp(18px, 4vw, 32px); color: var(--copy);
+}
+.chat-setup-card h1 { color: var(--text-primary); font-size: clamp(26px, 4.5vw, 38px); line-height: 1.12; letter-spacing: -0.04em; }
+.chat-setup-card ol { display: grid; gap: 8px; padding-inline-start: 1.3em; }
+.chat-setup-card li::marker { color: var(--blue); font-weight: 600; }
+.chat-setup-card strong { color: var(--text-primary); }
+.chat-setup-card code { font: 400 12px "JetBrains Mono", monospace; color: var(--blue); overflow-wrap: anywhere; }
+.chat-setup-hint { color: var(--muted); font-size: 13px; }
+.chat-access-status { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .chat-root {
   --chat-width: 760px;

@@ -8,8 +8,8 @@ import type { EIP1193Provider } from "viem";
 import { marketHref } from "@/lib/limitless-market";
 import styles from "../markets.module.css";
 import {
-  connectToStaging, createStagingSession, readStagingTurn, requireGambit, stagingError,
-  STAGING_CHAT_URL, type StagingConnection,
+  connectToStaging, createStagingSession, getGambitAccess, readStagingTurn, stagingError,
+  GAMBIT_PACKAGE, STAGING_CHAT_URL, type GambitAccess, type StagingConnection,
 } from "./aomi-staging";
 import { marketQuestion, type MarketChatContext } from "./market-context";
 
@@ -47,9 +47,50 @@ function WalletGate({ onConnect, connecting, error, market, unavailableMarket }:
           <StagingLink className={styles.secondaryButton} />
         </div>
         {error && <p className="chat-error" role="alert">{error}</p>}
-        <p className="chat-gate-note">Activate and turn on Gambit in the staging Library first.</p>
+        <p className="chat-gate-note">New here? After sign-in, we’ll help you turn on Gambit in your Aomi Library.</p>
       </div>
     </main>
+  );
+}
+
+type ChatAccess = GambitAccess | { status: "error"; message: string };
+type SetupAccess = Exclude<ChatAccess, { status: "ready" }>;
+
+function GambitSetup({ access, checking, hasDraft, onCheck }: {
+  access: SetupAccess | null;
+  checking: boolean;
+  hasDraft: boolean;
+  onCheck: () => void;
+}) {
+  if (!access) return <p className="chat-loading">Checking your Aomi Library…</p>;
+
+  const needsInvite = access.status === "missing";
+  return (
+    <section className="chat-setup-card" aria-labelledby="chat-setup-title">
+      <p className={styles.eyebrow}><span aria-hidden="true" /> SIGNED IN</p>
+      <h1 id="chat-setup-title">{access.status === "error" ? "Couldn’t check Chat access" : needsInvite ? "Set up Gambit Chat" : "Turn on Gambit"}</h1>
+      {access.status === "error" ? <p className="chat-error" role="alert">{access.message}</p> : (
+        <>
+          <p>{needsInvite ? "You need a staging invite to add Gambit to your Aomi Library." : "Gambit is in your Aomi Library. Turn it on before you send a message."}</p>
+          <ol>
+            <li>Open staging Aomi and sign in with the same wallet.</li>
+            <li>
+              {needsInvite ? <>In <strong>Library</strong>, choose <strong>Activate package</strong> and enter your invite code. Then turn on</> : <>In <strong>Library</strong>, turn on</>}{" "}
+              <strong>Gambit</strong> (<code>{GAMBIT_PACKAGE}</code>).
+            </li>
+            <li>Come back here and select <strong>Check access</strong>.</li>
+          </ol>
+          {needsInvite && <p className="chat-setup-hint">No invite code? Ask the person who shared Gambit with you.</p>}
+        </>
+      )}
+      <div className="chat-gate-actions">
+        {access.status !== "error" && <StagingLink className={styles.primaryButton} />}
+        <button type="button" onClick={onCheck} disabled={checking} className={access.status === "error" ? styles.primaryButton : styles.secondaryButton}>
+          {checking ? "Checking access…" : "Check access"}
+        </button>
+      </div>
+      {hasDraft && <p className="chat-gate-note">Your draft hasn’t been sent. You can review it once Chat is ready.</p>}
+    </section>
   );
 }
 
@@ -137,10 +178,13 @@ function ChatInterface({ connection, onDisconnect, market, unavailableMarket, in
   const [input, setInput] = useState(initialQuestion);
   const [isRunning, setIsRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [access, setAccess] = useState<ChatAccess | null>(null);
+  const [checkingAccess, setCheckingAccess] = useState(false);
   const messagesRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const threadId = useRef<string | null>(null);
   const activeSession = useRef<Session | null>(null);
+  const accessCheckPending = useRef(false);
   const sending = useRef(false);
   const mounted = useRef(false);
 
@@ -152,6 +196,28 @@ function ChatInterface({ connection, onDisconnect, market, unavailableMarket, in
     };
   }, []);
 
+  const checkAccess = useCallback(async () => {
+    if (accessCheckPending.current || sending.current) return;
+    accessCheckPending.current = true;
+    setCheckingAccess(true);
+    try {
+      const result = await getGambitAccess(connection.aomi);
+      if (mounted.current) setAccess(result);
+    } catch (error) {
+      if (mounted.current) setAccess({ status: "error", message: stagingError(error) });
+    } finally {
+      accessCheckPending.current = false;
+      if (mounted.current) setCheckingAccess(false);
+    }
+  }, [connection]);
+
+  useEffect(() => { void checkAccess(); }, [checkAccess]);
+
+  const ready = access?.status === "ready";
+  const accessAnnouncement = checkingAccess || !access ? "Checking your Aomi Library…"
+    : ready ? "Gambit Chat is ready."
+    : access.status === "error" ? "" : "Gambit needs setup in your Aomi Library.";
+
   useEffect(() => {
     const pane = messagesRef.current;
     if (pane && (messages.length || isRunning || error)) {
@@ -162,14 +228,19 @@ function ChatInterface({ connection, onDisconnect, market, unavailableMarket, in
 
   const handleSend = useCallback(async () => {
     const text = input.trim();
-    if (!text || sending.current) return;
+    if (!ready || !text || sending.current) return;
     sending.current = true;
     setError(null);
     setIsRunning(true);
 
     try {
-      const { legacyLimitlessData } = await requireGambit(connection.aomi);
+      // Recheck in case Gambit was turned off after this page became ready.
+      const currentAccess = await getGambitAccess(connection.aomi);
       if (!mounted.current) return;
+      if (currentAccess.status !== "ready") {
+        setAccess(currentAccess);
+        return;
+      }
 
       setInput("");
       setMessages(prev => [...prev, { role: "user", content: text }]);
@@ -187,7 +258,7 @@ function ChatInterface({ connection, onDisconnect, market, unavailableMarket, in
         role: "assistant",
         content: result.reply || "Staging did not return a text reply.",
         tools: result.tools,
-        legacyLimitlessData: legacyLimitlessData && result.tools.length > 0,
+        legacyLimitlessData: currentAccess.legacyLimitlessData && result.tools.length > 0,
       }]);
     } catch (error) {
       if (mounted.current) setError(stagingError(error));
@@ -196,7 +267,7 @@ function ChatInterface({ connection, onDisconnect, market, unavailableMarket, in
       sending.current = false;
       if (mounted.current) setIsRunning(false);
     }
-  }, [connection, input, market]);
+  }, [connection, input, market, ready]);
 
   const { address } = connection;
   const shortAddr = `${address.slice(0, 6)}...${address.slice(-4)}`;
@@ -214,17 +285,18 @@ function ChatInterface({ connection, onDisconnect, market, unavailableMarket, in
         </p>
         <button type="button" onClick={onDisconnect} className={styles.secondaryButton}>Sign out</button>
       </div>
+      <p className="chat-access-status" role="status">{accessAnnouncement}</p>
 
       {/* Messages */}
       <div className="chat-messages" ref={messagesRef} role="region" aria-label="Conversation" tabIndex={0}>
         <div className={`${styles.wrap} chat-content chat-messages-inner`}>
           <SelectedMarket market={market} unavailableMarket={unavailableMarket} />
-          {messages.length === 0 && (
+          {ready && messages.length === 0 && (
             <div className="chat-empty">
               <h1>
                 {market ? "Ask about this market" : "Ask Gambit"}
               </h1>
-              <p className="chat-empty-copy">Ask about markets, analyze odds, or preview a bet. Set up any API credentials in your Library, not in this chat. <StagingLink />.</p>
+              <p className="chat-empty-copy">Ask about markets, analyze odds, or preview a bet. To see your positions, add your own Limitless credentials in <strong>Library → Gambit → Your secrets</strong>. Never paste API keys into chat. <StagingLink />.</p>
               <div className="chat-quick-actions">
                 {quickPrompts.map((q) => (
                   <button type="button" key={q} onClick={() => { setInput(q); inputRef.current?.focus(); }} className={styles.secondaryButton}>
@@ -275,11 +347,12 @@ function ChatInterface({ connection, onDisconnect, market, unavailableMarket, in
               </div>
             </div>
           )}
+          {access?.status !== "ready" && <GambitSetup access={access} checking={checkingAccess} hasDraft={Boolean(input.trim())} onCheck={checkAccess} />}
         </div>
       </div>
 
       {/* Input */}
-      <div className="chat-input-area">
+      {ready && <div className="chat-input-area">
         <div className={`${styles.wrap} chat-content`}>
           <div className="chat-input-wrapper">
             <input
@@ -307,7 +380,7 @@ function ChatInterface({ connection, onDisconnect, market, unavailableMarket, in
           </div>
           <p className="chat-input-note">Gambit · Staging · No order submission</p>
         </div>
-      </div>
+      </div>}
     </main>
   );
 }
