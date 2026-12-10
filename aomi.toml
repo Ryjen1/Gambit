@@ -3,3 +3,15 @@ publisher = "ryjen1"
 
 [[packages]]
 path = "plugin"
+
+[[agents]]
+name = "gambit-agent"
+display_name = "Gambit"
+voice = "agents/gambit-agent.md"
+extends = "aomi/main"
+packages = ["ryjen1/gambit@^0.1"]
+chains = ["base"]
+model_cost = "person"
+audience = "public"
+read_only = true
+exclude = ["aomi/wallets", "aomi/swig"]
