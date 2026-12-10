@@ -14,4 +14,21 @@ chains = ["base"]
 model_cost = "person"
 audience = "public"
 read_only = true
-exclude = ["aomi/wallets", "aomi/swig"]
+# Keep the base agent's trading, wallet, and scheduling packages out of Gambit.
+exclude = [
+  "aomi/fomo",
+  "aomi/gmgn",
+  "aomi/memecoin",
+  "aomi/pump",
+  "aomi/scheduling",
+  "aomi/swig",
+  "aomi/wallets",
+  "tag:bridge",
+  "tag:dex",
+  "tag:lending",
+  "tag:perps",
+  "tag:rwa",
+  "tag:staking",
+  "tag:wallet",
+  "tag:yield",
+]
