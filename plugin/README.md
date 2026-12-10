@@ -51,7 +51,7 @@ The component is `plugin/target/wasm32-wasip2/release/gambit.wasm`. From `plugin
 | `gambit_get_upcoming_big_matches` | Optional `sport` (pass the requested sport), `region` (`us`) |
 | `gambit_market_pulse` | `category`, optional `limit` (20) |
 
-- **Package and tools.** The [project manifest](../aomi.toml) points to `plugin/`; the [package manifest](aomi.toml) specifies `0.1.0`, engine `^1.0`, Base, the skill, and six read-only tools. The host adds the `gambit_` prefix. Success returns `{"source":"gambit","data":…}`; failures use SDK error codes. This manifest does not make the package public or provision an agent.
+- **Package and tools.** The [project manifest](../aomi.toml) points to `plugin/`; the [package manifest](aomi.toml) specifies `0.1.1`, engine `^1.0`, Base, the skill, and six read-only tools. The host adds the `gambit_` prefix. Success returns `{"source":"gambit","data":…}`; failures use SDK error codes. This manifest does not make the package public or provision an agent.
 - **Discovery and odds.** The historical search name is unchanged, but discovery is not limited to football. The local parser accepts legacy arrays and current `markets` search responses, and distinguishes related results, empty results, and errors. Missing quotes aren’t zero. Bookmaker odds are optional context for a matching sport, event, and outcome. Older callers can still use the historical World Cup defaults; the skill asks for an explicit sport instead.
 - **Credentials and HTTP.** The three slots remain person-owned. The host injects `ODDS_API_KEY` as `apiKey` only for `api.the-odds-api.com` and `LIMITLESS_API_KEY` as `lmts-api-key` only for `api.limitless.exchange`. This is host-wide, so public plugin GETs can carry a configured Limitless ID but do not carry HMAC. Explore’s separate server-side GETs always omit credentials. For signed positions the guest supplies a UTC millisecond timestamp and uses host HMAC with the base64-encoded `LIMITLESS_API_SECRET` without reading it. Legacy credential arguments work only when their corresponding slots are unset. Never pass credentials in chat. The sandbox allows only those two hosts, refuses redirects, caps calls at 64 HTTP requests, and allows zero chain reads.
 - **Positions.** Local code accepts legacy arrays and the documented `clob`/`amm` wrapper. Missing valuations are marked unavailable. Unknown grouped holdings make totals incomplete; grouped-only responses return `unsupported_grouped_positions` rather than a zero balance. The grouped schema and live private holdings have not been verified.
@@ -116,7 +116,7 @@ PLAYWRIGHT_CORE="$pw_dir/package" node tests/browser-smoke.cjs
 
 ## Staging release 1
 
-The SDK 8 migration from commit `177d4f77e6cbf86320835506b92cb259b435877e` is live as **unlisted release 1** of `ryjen1/gambit` (`0.1.0`) on `https://staging.aomi.build`, digest `sha256:8a8622d0e7aa3570136ba005bb5be30d6957645215e18c0baf8de50d1ad0ef0e`. The local explorer reads public Limitless data independently. The plugin parser changes and explorer in this checkout are not published or deployed.
+The SDK 8 migration from commit `177d4f77e6cbf86320835506b92cb259b435877e` was promoted as **unlisted release 1** of `ryjen1/gambit` (`0.1.0`) on `https://staging.aomi.build`, digest `sha256:8a8622d0e7aa3570136ba005bb5be30d6957645215e18c0baf8de50d1ad0ef0e`. The explorer reads public Limitless data independently. Release 1 does not include the `0.1.1` parser and guidance fixes.
 
 For an optional live chat check, turn on `ryjen1/gambit` in your [staging Library](https://staging.aomi.chat), activate it privately if needed, then open a market in Explore and select **Ask Gambit**. Use the linked wallet for the localhost-bound Sign-In with Ethereum prompt, not to approve a transaction. **Ask Gambit** and **Preview** fill drafts; press **Send** to submit a message. Configure optional user API slots under **Library → Gambit → Your secrets**, never in chat or frontend env files. See the [root README](../README.md#credentials) for slot details.
 
@@ -144,6 +144,8 @@ Local validation on 2026-12-09 used macOS arm64, `rustc 1.98.1 (48a229cea 2026-0
   gambit  36 passed, 0 failed
   legs  0 pass, 0 fail, 0 host
   ```
+
+The `0.1.1` staging candidate passed the same Rust and Aomi checks on 2026-12-10, with all 36 sandbox fixtures passing and zero execution legs. These checks do not verify live staging responses.
 
 The CLI’s bundled core without `AOMI_BUILD_CORE` failed Doctor with `` missing field `world` in `package` ``. The pinned SDK 8 manifest does not declare `world`; use the override rather than editing the manifest for the older core.
 
