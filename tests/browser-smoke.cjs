@@ -1,5 +1,5 @@
-// Live anonymous Limitless reads on the local server. Browser-side Aomi and
-// wallet calls are mocked; any unexpected external request fails the test.
+// Live anonymous Limitless reads on the local server. Aomi and wallet calls
+// are mocked, including the Aomi requests made by the unlock handler.
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || "playwright-core");
@@ -12,17 +12,25 @@ const token = "mock_account_token";
 const nonce = "FakeTestNonce1234";
 const signature = `0x${"ab".repeat(65)}`;
 const release1 = "sha256:8a8622d0e7aa3570136ba005bb5be30d6957645215e18c0baf8de50d1ad0ef0e";
+const inviteCode = "mock-staging-invite";
+const codeError = "That code did not work. Check it and try again.";
 const rulesPrompt = "Explain this market’s resolution rules in plain English.";
 const previewPrompt = "Preview $5 USDC on the first outcome (YES) for this market. Do not place it.";
 const quoteList = 'dl[aria-label="Indicative market prices"]';
 const libraryRead = "GET /api/account/packages";
+const unlockPath = "/api/chat/unlock";
+const unlockCall = `POST ${unlockPath}`;
+const activateCall = "POST /api/account/packages/activate";
+const enableCall = "PUT /api/account/packages/246/choice";
 const signInAndCheck = ["POST /api/auth/widget/siwe/nonce", "POST /api/auth/widget/siwe/verify", libraryRead];
 const marketCards = (page) => page.getByRole("link", { name: /^View market: / });
 const previewLink = (page) => page.getByRole("link", { name: /^Preview \$5 on/ });
 const signInButton = (page) => page.getByRole("button", { name: /^sign in with wallet$/i });
 const signOutButton = (page) => page.getByRole("button", { name: /^sign out$/i });
 const chatField = (page) => page.getByRole("textbox", { name: "Staging chat message" });
-const inviteSetup = (page) => page.getByRole("region", { name: "Activation code required" });
+const inviteSetup = (page) => page.getByRole("region", { name: "Gambit Chat is in staging beta" });
+const inviteField = (page) => page.getByRole("textbox", { name: "Invite code" });
+const unlockButton = (page) => page.getByRole("button", { name: "Unlock", exact: true });
 const checkAccessButton = (page) => page.getByRole("button", { name: "Check access", exact: true });
 
 async function assertInViewport(locator) {
@@ -147,6 +155,7 @@ async function openMarket(page) {
 }
 
 async function main() {
+  const { unlockGambit } = await import("../src/lib/gambit-access.ts");
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext({
@@ -157,6 +166,38 @@ async function main() {
     const turnKinds = ["rules", "preview", "action", "startCommit", "streamCommit", "approvalState", "expiredStream"];
     let library = "missing";
     let market;
+    const gambitRow = () => ({
+      id: "ryjen1/gambit", package_id: 246, enabled: library === "enabled", available: true,
+      needs_consent: library !== "enabled", live: { digest: release1 },
+    });
+    const catalog = () => ({ packages: library === "missing" ? [] : [gambitRow()] });
+    const routeAccount = async (target, init) => {
+      const url = new URL(target);
+      assert.equal(url.origin, staging);
+      assert.equal(url.search, "");
+      const headers = new Headers(init.headers);
+      assert.equal(headers.get("authorization"), `Bearer ${token}`);
+      assert.equal(headers.get("origin"), local);
+      assert.equal(headers.get("cookie"), null);
+      assert.equal(init.redirect, "error");
+      const call = `${init.method} ${url.pathname}`;
+      paths.push(call);
+      if (call === libraryRead) return Response.json(catalog());
+      if (call === activateCall) {
+        assert.equal(library, "missing");
+        const { code } = JSON.parse(init.body);
+        if (code === "wrong-mock-code") return Response.json({ error: "code_invalid" }, { status: 404 });
+        if (code === "used-mock-code") return Response.json({ error: "code_used" }, { status: 409 });
+        assert.equal(code, inviteCode);
+        library = "disabled";
+        return Response.json(gambitRow());
+      }
+      assert.equal(call, enableCall);
+      assert.equal(library, "disabled");
+      assert.deepEqual(JSON.parse(init.body), { enabled: true, accept: true });
+      library = "enabled";
+      return Response.json(gambitRow());
+    };
     const history = (sessionId, extra = {}) => {
       const turn = threads.get(sessionId);
       return { session_id: sessionId, cursor: `cursor-${turn.events.length}`, has_more: false, events: turn.events.slice(), ...extra };
@@ -187,6 +228,17 @@ async function main() {
       try {
         if (url.origin === local) {
           assert.ok(!path.startsWith("/aomi/"), "Legacy proxy must not be used");
+          if (path === unlockPath) {
+            assert.equal(method, "POST");
+            assert.equal(url.search, "");
+            const headers = await request.allHeaders();
+            assert.equal(headers.authorization, `Bearer ${token}`);
+            assert.equal(headers.origin, local);
+            assert.equal(headers.cookie, undefined);
+            paths.push(unlockCall);
+            const response = await unlockGambit(new Request(url, { method, headers, body: request.postData() }), routeAccount);
+            return await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
+          }
           return await route.continue();
         }
         if (["fonts.googleapis.com", "fonts.gstatic.com"].includes(url.hostname)) return await route.abort();
@@ -217,7 +269,7 @@ async function main() {
         if (method === "GET" && path === "/api/account/packages") {
           if (library === "expired") return await json({ code: "unauthorized", message: "mock token expired" }, 401);
           if (library === "offline") return await json({ code: "unavailable", message: "mock Library unavailable" }, 503);
-          return await json({ packages: library === "missing" ? [] : [{ id: "ryjen1/gambit", enabled: library === "enabled", live: { digest: release1 } }] });
+          return await json(catalog());
         }
         if (method === "POST" && path === "/v1/agent/chat") {
           const body = request.postDataJSON();
@@ -320,7 +372,7 @@ async function main() {
       market = await openMarket(page);
       await assertChatHeader(page);
       await assertInViewport(signIn);
-      await page.getByText(/you’ll need an activation code/i).waitFor();
+      await page.getByText(/you’ll need a staging invite code/i).waitFor();
       assert.deepEqual(paths, []);
       assert.equal(await page.evaluate(() => typeof window.ethereum), "undefined");
       assert.equal(await field.count(), 0);
@@ -330,14 +382,15 @@ async function main() {
       await signIn.click();
       const setup = inviteSetup(page);
       await setup.waitFor();
-      await setup.getByText("Activate package", { exact: true }).waitFor();
-      await setup.getByText(/sign in with the same wallet/).waitFor();
-      await setup.getByText(/Your draft hasn’t been sent/).waitFor();
-      assert.equal(await setup.getByRole("link", { name: "Open staging Aomi" }).getAttribute("href"), staging);
-      assert.equal(await setup.getByRole("link", { name: "browse markets without a code" }).getAttribute("href"), "/");
-      assert.doesNotMatch(await setup.innerText(), /ryjen1|github/i);
+      await setup.getByText("Enter your invite code to continue.", { exact: true }).waitFor();
+      await setup.getByText("No code? Ask the person who shared Gambit with you.", { exact: true }).waitFor();
+      assert.equal(await setup.getByRole("link").count(), 0);
+      assert.equal(await setup.getByRole("list").count(), 0);
+      assert.doesNotMatch(await setup.innerText(), /ryjen1|github|library/i);
       assert.equal(await field.count(), 0);
-      await assertInViewport(checkAccessButton(page));
+      await assertInViewport(inviteField(page));
+      await assertInViewport(unlockButton(page));
+      assert.ok(await unlockButton(page).isDisabled());
       const calls = await page.evaluate(() => window.walletCalls);
       assert.deepEqual(calls.map((call) => call.method), ["eth_requestAccounts", "personal_sign"]);
       const signed = Buffer.from(calls[1].params[0].slice(2), "hex").toString();
@@ -345,26 +398,34 @@ async function main() {
       assert.ok(signed.includes(`URI: ${local}`));
       assert.equal(calls[1].params[1].toLowerCase(), address.toLowerCase());
       assert.deepEqual(paths, signInAndCheck);
-      const storage = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, document.cookie]));
-      assert.ok(!storage.includes(token));
 
-      // Retry a failed lookup without treating it as a missing package.
-      library = "offline";
-      await checkAccessButton(page).click();
-      await page.getByRole("heading", { name: "Couldn’t check Chat access" }).waitFor();
-      assert.equal(await field.count(), 0);
-
-      // Activation and enabling happen in Aomi, not through a Gambit mutation.
-      library = "disabled";
-      await checkAccessButton(page).click();
-      const turnOn = page.getByRole("region", { name: "Turn on Gambit" });
-      await turnOn.waitFor();
-      assert.doesNotMatch(await turnOn.innerText(), /Activate package|activation code|ryjen1|github/i);
-      library = "enabled";
-      await checkAccessButton(page).click();
+      const chatUrl = page.url();
+      for (const code of ["wrong-mock-code", "used-mock-code"]) {
+        const before = paths.length;
+        await inviteField(page).fill(code);
+        assert.equal(paths.length, before);
+        await unlockButton(page).click();
+        const invalid = setup.getByRole("alert");
+        await invalid.waitFor();
+        assert.equal(await invalid.innerText(), codeError);
+        assert.equal(await inviteField(page).getAttribute("aria-invalid"), "true");
+        assert.equal(await field.count(), 0);
+        assert.deepEqual(paths.slice(before), [unlockCall, libraryRead, activateCall]);
+      }
+      const beforeUnlock = paths.length;
+      await inviteField(page).fill(` ${inviteCode} `);
+      await unlockButton(page).click();
       await field.waitFor();
+      assert.equal(await setup.count(), 0);
       assert.equal(await field.inputValue(), rulesPrompt);
-      assert.deepEqual(paths, [...signInAndCheck, libraryRead, libraryRead, libraryRead]);
+      assert.equal(page.url(), chatUrl);
+      assert.equal(context.pages().length, 1);
+      assert.deepEqual(paths.slice(beforeUnlock), [unlockCall, libraryRead, activateCall, enableCall]);
+      assert.equal(starts.length, 0);
+      const storage = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, document.cookie]));
+      assert.ok(!storage.includes(token) && !storage.includes(inviteCode));
+      console.log("PASS: invite card rejects wrong/used codes and unlocks in place with a valid code; no auto-send or storage");
+
       await page.getByRole("button", { name: previewPrompt, exact: true }).click();
       assert.equal(await field.inputValue(), previewPrompt);
 
@@ -373,19 +434,19 @@ async function main() {
       const beforeRecheck = paths.length;
       library = "disabled";
       await submit.click();
+      const turnOn = page.getByRole("region", { name: "Gambit Chat is turned off" });
       await turnOn.waitFor();
+      assert.equal(await inviteField(page).count(), 0);
       assert.equal(await field.count(), 0);
       assert.equal(starts.length, 0);
-      library = "enabled";
-      await checkAccessButton(page).click();
+      await unlockButton(page).click();
       await field.waitFor();
       assert.equal(await field.inputValue(), previewPrompt);
-      assert.deepEqual(paths.slice(beforeRecheck), [libraryRead, libraryRead]);
       await page.getByRole("button", { name: rulesPrompt, exact: true }).click();
       assert.equal(await field.inputValue(), rulesPrompt);
-      assert.deepEqual(paths.slice(beforeRecheck), [libraryRead, libraryRead]);
+      assert.deepEqual(paths.slice(beforeRecheck), [libraryRead, unlockCall, libraryRead, enableCall]);
       assert.deepEqual(await page.evaluate(() => window.walletCalls), calls);
-      console.log("PASS: sign-in checks Library access, guides invite and enable states, and keeps the unsent draft on retry");
+      console.log("PASS: disabled access blocks Send and can be restored without another invite or wallet prompt; draft preserved");
 
       await submit.click();
       await visible("Mock explanation of the selected market.");
@@ -439,6 +500,7 @@ async function main() {
       assert.equal(paths.length, beforePreview);
       await signIn.click();
       await field.waitFor();
+      assert.equal(await inviteSetup(page).count(), 0);
       assert.equal(await field.inputValue(), previewPrompt);
       assert.deepEqual(paths.slice(beforePreview), signInAndCheck);
       library = "expired";
@@ -472,21 +534,25 @@ async function main() {
       assert.equal(await background(desktopSignIn), primaryFill);
       assert.equal(paths.length, beforeDesktop);
 
-      library = "missing";
+      library = "offline";
       await installMockWallet(desktop);
       await desktopSignIn.click();
+      await desktop.getByRole("heading", { name: "Couldn’t check Chat access" }).waitFor();
+      assert.equal(await inviteSetup(desktop).count(), 0);
+      library = "missing";
+      await checkAccessButton(desktop).click();
       const desktopSetup = inviteSetup(desktop);
       await desktopSetup.waitFor();
       await assertInViewport(desktopSetup);
       assert.equal(await chatField(desktop).count(), 0);
-      library = "enabled";
-      await checkAccessButton(desktop).click();
+      await inviteField(desktop).fill(inviteCode);
+      await unlockButton(desktop).click();
       const desktopField = chatField(desktop);
       await desktopField.waitFor();
       await assertInViewport(desktopField);
       await assertInViewport(signOutButton(desktop));
       assert.equal(await desktopField.inputValue(), "");
-      assert.deepEqual(paths.slice(beforeDesktop), [...signInAndCheck, libraryRead]);
+      assert.deepEqual(paths.slice(beforeDesktop), [...signInAndCheck, libraryRead, unlockCall, libraryRead, activateCall, enableCall]);
       assert.deepEqual(pageErrors, []);
       console.log("PASS: desktop Explore and Chat share the same header; setup opens an empty chat without starting a turn");
     } finally {

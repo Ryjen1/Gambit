@@ -3,13 +3,14 @@
 import type { Session } from "@aomi-labs/client";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, type FormEvent } from "react";
 import type { EIP1193Provider } from "viem";
+import { GambitUnlockError, INVITE_CODE_MAX_LENGTH, STAGING_CHAT_URL } from "@/lib/gambit-access";
 import { marketHref } from "@/lib/limitless-market";
 import styles from "../markets.module.css";
 import {
   connectToStaging, createStagingSession, getGambitAccess, readStagingTurn, stagingError,
-  STAGING_CHAT_URL, type GambitAccess, type StagingConnection,
+  type GambitAccess, type StagingConnection,
 } from "./aomi-staging";
 import { marketQuestion, type MarketChatContext } from "./market-context";
 
@@ -47,49 +48,85 @@ function WalletGate({ onConnect, connecting, error, market, unavailableMarket }:
           <StagingLink className={styles.secondaryButton} />
         </div>
         {error && <p className="chat-error" role="alert">{error}</p>}
-        <p className="chat-gate-note">Chat is in invite-only beta. If you haven’t activated Gambit yet, you’ll need an activation code.</p>
+        <p className="chat-gate-note">New to Chat? You’ll need a staging invite code.</p>
       </div>
     </main>
   );
 }
 
-type ChatAccess = GambitAccess | { status: "error"; message: string };
-type SetupAccess = Exclude<ChatAccess, { status: "ready" }>;
+type SetupAccess = Exclude<GambitAccess, { status: "ready" }> | { status: "error"; message: string };
+type ChatAccess = SetupAccess | { status: "ready" };
 
-function GambitSetup({ access, checking, hasDraft, onCheck }: {
+const unlockErrors = {
+  invalid_code: "That code did not work. Check it and try again.",
+  invite_required: "Enter your invite code to continue.",
+  session_expired: "Your session expired. Sign out and sign in again.",
+  unavailable: "Couldn’t unlock Chat. Try again.",
+};
+
+function GambitSetup({ access, checking, onCheck, onUnlock }: {
   access: SetupAccess | null;
   checking: boolean;
-  hasDraft: boolean;
   onCheck: () => void;
+  onUnlock: (code: string | undefined, signal: AbortSignal) => Promise<void>;
 }) {
-  if (!access) return <p className="chat-loading">Checking your Aomi Library…</p>;
+  const [code, setCode] = useState("");
+  const [unlocking, setUnlocking] = useState(false);
+  const [failure, setFailure] = useState<GambitUnlockError["code"] | null>(null);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
 
-  const needsCode = access.status === "missing";
-  return (
+  if (!access) return <p className="chat-loading">Checking Chat access…</p>;
+  if (access.status === "error") return (
     <section className="chat-setup-card" aria-labelledby="chat-setup-title">
-      <p className={styles.eyebrow}><span aria-hidden="true" /> SIGNED IN</p>
-      <h1 id="chat-setup-title">{access.status === "error" ? "Couldn’t check Chat access" : needsCode ? "Activation code required" : "Turn on Gambit"}</h1>
-      {access.status === "error" ? <p className="chat-error" role="alert">{access.message}</p> : (
-        <>
-          <p>{needsCode ? "Use your activation code to add Gambit to your Aomi Library." : "Gambit is in your Aomi Library. Turn it on before you send a message."}</p>
-          <ol>
-            <li>Open staging Aomi and sign in with the same wallet.</li>
-            <li>
-              In <strong>Library</strong>, {needsCode && <>choose <strong>Activate package</strong> and enter your activation code. Then </>}
-              turn on <strong>Gambit</strong>.
-            </li>
-            <li>Come back here and select <strong>Check access</strong>.</li>
-          </ol>
-          {needsCode && <p className="chat-setup-hint">No code? Ask the person who shared Gambit with you. You can still <Link href="/">browse markets without a code</Link>.</p>}
-        </>
-      )}
+      <h1 id="chat-setup-title">Couldn’t check Chat access</h1>
+      <p className="chat-error" role="alert">{access.message}</p>
       <div className="chat-gate-actions">
-        {access.status !== "error" && <StagingLink className={styles.primaryButton} />}
-        <button type="button" onClick={onCheck} disabled={checking} className={access.status === "error" ? styles.primaryButton : styles.secondaryButton}>
-          {checking ? "Checking access…" : "Check access"}
+        <button type="button" onClick={onCheck} disabled={checking} className={styles.primaryButton}>
+          {checking ? "Checking…" : "Check access"}
         </button>
       </div>
-      {hasDraft && <p className="chat-gate-note">Your draft hasn’t been sent. You can review it once Chat is ready.</p>}
+    </section>
+  );
+
+  const needsCode = access.status === "missing";
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (pending.current || (needsCode && !code.trim())) return;
+    const request = new AbortController();
+    pending.current = request;
+    setUnlocking(true);
+    setFailure(null);
+    try {
+      await onUnlock(needsCode ? code.trim() : undefined, request.signal);
+    } catch (error) {
+      if (!request.signal.aborted) setFailure(error instanceof GambitUnlockError ? error.code : "unavailable");
+    } finally {
+      pending.current = null;
+      if (!request.signal.aborted) setUnlocking(false);
+    }
+  };
+
+  return (
+    <section className="chat-setup-card" aria-labelledby="chat-setup-title">
+      <h1 id="chat-setup-title">{needsCode ? "Gambit Chat is in staging beta" : "Gambit Chat is turned off"}</h1>
+      <p>{needsCode ? "Enter your invite code to continue." : "Unlock to turn it back on."}</p>
+      <form onSubmit={submit}>
+        <div className="chat-unlock-controls">
+          {needsCode && <input
+            type="text" aria-label="Invite code" placeholder="Invite code" required
+            maxLength={INVITE_CODE_MAX_LENGTH} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+            value={code} onChange={(event) => { setCode(event.target.value); setFailure(null); }}
+            aria-invalid={failure === "invalid_code"} aria-describedby={failure ? "chat-unlock-error" : undefined}
+            disabled={unlocking}
+          />}
+          <button type="submit" className={styles.primaryButton} disabled={unlocking || (needsCode && !code.trim())}>
+            {unlocking ? "Unlocking…" : "Unlock"}
+          </button>
+        </div>
+        {failure && <p id="chat-unlock-error" className="chat-unlock-error" role="alert">{unlockErrors[failure]}</p>}
+      </form>
+      {needsCode && <p className="chat-setup-hint">No code? Ask the person who shared Gambit with you.</p>}
     </section>
   );
 }
@@ -213,11 +250,21 @@ function ChatInterface({ connection, onDisconnect, market, unavailableMarket, in
 
   useEffect(() => { void checkAccess(); }, [checkAccess]);
 
+  const handleUnlock = useCallback(async (code: string | undefined, signal: AbortSignal) => {
+    try {
+      await connection.unlockGambit(code, signal);
+      if (mounted.current && !signal.aborted) setAccess({ status: "ready" });
+    } catch (error) {
+      if (!(error instanceof GambitUnlockError) || error.code !== "invite_required") throw error;
+      if (mounted.current && !signal.aborted) setAccess({ status: "missing" });
+    }
+  }, [connection]);
+
   const ready = access?.status === "ready";
-  const accessAnnouncement = checkingAccess || !access ? "Checking your Aomi Library…"
+  const accessAnnouncement = checkingAccess || !access ? "Checking Chat access…"
     : ready ? "Gambit Chat is ready."
-    : access.status === "missing" ? "An activation code is required for Gambit Chat."
-    : access.status === "disabled" ? "Turn on Gambit in your Aomi Library." : "";
+    : access.status === "missing" ? "Enter your invite code to unlock Gambit Chat."
+    : access.status === "disabled" ? "Gambit Chat is turned off." : "";
 
   useEffect(() => {
     const pane = messagesRef.current;
@@ -291,7 +338,7 @@ function ChatInterface({ connection, onDisconnect, market, unavailableMarket, in
       {/* Messages */}
       <div className="chat-messages" ref={messagesRef} role="region" aria-label="Conversation" tabIndex={0}>
         <div className={`${styles.wrap} chat-content chat-messages-inner`}>
-          <SelectedMarket market={market} unavailableMarket={unavailableMarket} />
+          {ready && <SelectedMarket market={market} unavailableMarket={unavailableMarket} />}
           {ready && messages.length === 0 && (
             <div className="chat-empty">
               <h1>
@@ -348,7 +395,7 @@ function ChatInterface({ connection, onDisconnect, market, unavailableMarket, in
               </div>
             </div>
           )}
-          {access?.status !== "ready" && <GambitSetup access={access} checking={checkingAccess} hasDraft={Boolean(input.trim())} onCheck={checkAccess} />}
+          {access?.status !== "ready" && <GambitSetup access={access} checking={checkingAccess} onCheck={checkAccess} onUnlock={handleUnlock} />}
         </div>
       </div>
 

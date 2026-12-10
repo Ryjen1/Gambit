@@ -8,16 +8,14 @@ import {
 } from "@aomi-labs/client";
 import { createWalletClient, custom, type Address, type EIP1193Provider, UserRejectedRequestError } from "viem";
 import { base } from "viem/chains";
+import { GAMBIT_PACKAGE, GambitUnlockError, isGambitEnabled, LEGACY_LIMITLESS_RELEASE, STAGING_CHAT_URL } from "@/lib/gambit-access";
 import type { MarketChatContext } from "./market-context";
-
-export const STAGING_CHAT_URL = "https://staging.aomi.chat";
-const GAMBIT_PACKAGE = "ryjen1/gambit";
-const LEGACY_LIMITLESS_RELEASE = "8a8622d0e7aa3570136ba005bb5be30d6957645215e18c0baf8de50d1ad0ef0e";
 
 export type StagingConnection = {
   address: Address;
   aomi: Aomi;
   provider: EIP1193Provider;
+  unlockGambit: (code: string | undefined, signal: AbortSignal) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -43,7 +41,7 @@ const stagingFetch: typeof fetch = (input, init) => {
     throw new Error("This app only allows staging sign-in and read-only chat.");
   }
   const options: RequestInit = { ...init, credentials: "omit", redirect: "error" };
-  // Activation and enablement can change in the Aomi tab between reads.
+  // Access can change between sign-in and Send.
   if (libraryRead) options.cache = "no-store";
   return fetch(input, options);
 };
@@ -79,6 +77,23 @@ export async function connectToStaging(provider: EIP1193Provider): Promise<Stagi
       address,
       provider,
       aomi: new Aomi({ baseUrl: STAGING_CHAT_URL, fetch: stagingFetch, guest: false, getAccountBearer }),
+      unlockGambit: async (code, signal) => {
+        if (!bearer) throw new GambitUnlockError("session_expired");
+        const response = await fetch("/api/chat/unlock", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ code }),
+          credentials: "omit", redirect: "error", cache: "no-store", signal,
+        });
+        if (response.status === 204) return;
+        if (response.status === 401) {
+          bearer = null;
+          throw new GambitUnlockError("session_expired");
+        }
+        const result = await response.json().catch(() => null);
+        if (result?.error === "invalid_code" || result?.error === "invite_required") throw new GambitUnlockError(result.error);
+        throw new GambitUnlockError("unavailable");
+      },
       signOut: async () => {
         bearer = null;
         try { await session.signOut(); } finally { session.dispose(); }
@@ -99,7 +114,7 @@ export async function getGambitAccess(aomi: Aomi): Promise<GambitAccess> {
   const { packages } = await aomi.account.packages.list();
   const gambit = packages.find((pkg) => pkg.id === GAMBIT_PACKAGE);
   if (!gambit) return { status: "missing" };
-  if (!gambit.enabled) return { status: "disabled" };
+  if (!isGambitEnabled(gambit)) return { status: "disabled" };
   return { status: "ready", legacyLimitlessData: gambit.live?.digest?.replace(/^sha256:/, "") === LEGACY_LIMITLESS_RELEASE };
 }
 

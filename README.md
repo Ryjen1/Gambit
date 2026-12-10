@@ -13,7 +13,7 @@ npm run dev
 
 1. Open [localhost:3000](http://localhost:3000). Browse a category from Limitless or search for a topic, then open a market. A group lists its individual outcomes; open one to see its own price and settlement rules.
 2. Select **Ask Gambit** to draft a question about the selected market. A price preview, where available, is also a draft. Nothing is sent until you press **Send**.
-3. Chat uses [staging Aomi](https://staging.aomi.chat). Sign in with your account’s linked wallet. If Chat asks for an activation code, get one from the person who invited you. In staging Aomi, sign in with the same wallet, enter the code under **Library → Activate package**, and turn on Gambit. If Gambit is already in your Library, just turn it on. Back in Gambit, select **Check access**. Your draft isn’t sent until you press **Send**. The wallet prompt signs a login message, not a transaction.
+3. Chat uses [staging Aomi](https://staging.aomi.chat). Sign in with your linked wallet. If prompted, enter the invite code from the person who shared Gambit and select **Unlock**. Chat opens on the same page, and your draft isn’t sent until you press **Send**. The wallet prompt signs a login message, not a transaction.
 
 Explore fetches public Limitless data server-side. Categories and markets come from the provider, not a seasonal list in the frontend. Search labels related results, and an unavailable feed is not shown as an empty one. Market quotes are indicative prices per $1 share, not guaranteed fills or a spot-price feed.
 
@@ -52,7 +52,8 @@ Limitless does not document a read-only scoped token. You do not need to create 
 
 ## Development
 
-- `npm test` checks the response parser. `npm run build` validates the Next.js app. The [browser smoke test](plugin/README.md#browser-smoke-test) uses live public markets and mock staging and wallet responses.
+- `npm test` checks the market parser and staging invite redemption. `npm run build` validates the Next.js app. The [browser smoke test](plugin/README.md#browser-smoke-test) uses live public markets and mock staging and wallet responses.
+- **Unlock** uses the wallet session to redeem the code server-side on staging. It only enables reviewed, read-only Gambit releases and never stores the invite, wallet session, or a builder key.
 - See [plugin/README.md](plugin/README.md#build-and-test-locally) for the SDK 8 Git pin, Rust 1.98 `wasm32-wasip2` build, Aomi CLI 2.0.1, and exact sandbox exchanges.
 
 Originally built for [OpenPandora Early Forge](https://t.me/openpandora) using the [Aomi SDK](https://github.com/aomi-labs/aomi-sdk). MIT licensed.

@@ -58,11 +58,17 @@ button { cursor: pointer; border: none; background: none; font: inherit; color: 
   margin-block: clamp(6px, 3vh, 24px); padding: clamp(18px, 4vw, 32px); color: var(--copy);
 }
 .chat-setup-card h1 { color: var(--text-primary); font-size: clamp(26px, 4.5vw, 38px); line-height: 1.12; letter-spacing: -0.04em; }
-.chat-setup-card ol { display: grid; gap: 8px; padding-inline-start: 1.3em; }
-.chat-setup-card li::marker { color: var(--blue); font-weight: 600; }
-.chat-setup-card strong { color: var(--text-primary); }
+.chat-unlock-controls { display: flex; align-items: stretch; gap: 8px; }
+.chat-unlock-controls > * { min-height: 44px; }
+.chat-unlock-controls input {
+  flex: 1; min-width: 0; padding: 8px 12px; border: 1px solid var(--control-line); border-radius: 8px;
+  background: var(--control-fill); color: var(--text-primary); font: inherit;
+}
+.chat-unlock-controls input::placeholder { color: var(--muted); }
+.chat-unlock-controls input:focus-visible { outline: 2px solid var(--blue); outline-offset: -1px; }
+.chat-unlock-controls button:disabled { opacity: 0.55; cursor: not-allowed; }
+.chat-unlock-error { margin-top: 6px; color: var(--rose); font-size: 14px; }
 .chat-setup-hint { color: var(--muted); font-size: 13px; }
-.chat-setup-hint a { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; }
 .chat-access-status { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .chat-root {
