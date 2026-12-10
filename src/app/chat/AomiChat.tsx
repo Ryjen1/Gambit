@@ -1,15 +1,15 @@
 "use client";
 
 import type { Session } from "@aomi-labs/client";
-import { ArrowRightIcon } from "@heroicons/react/24/outline";
+import { ArrowRightIcon, CalculatorIcon, ChartBarIcon, DocumentTextIcon, QuestionMarkCircleIcon, TrophyIcon } from "@heroicons/react/24/outline";
 import Link from "next/link";
 import { useState, useRef, useEffect, useCallback, type FormEvent } from "react";
 import type { EIP1193Provider } from "viem";
-import { GambitUnlockError, INVITE_CODE_MAX_LENGTH, STAGING_CHAT_URL } from "@/lib/gambit-access";
+import { GambitUnlockError, INVITE_CODE_MAX_LENGTH } from "@/lib/gambit-access";
 import { marketHref } from "@/lib/limitless-market";
 import styles from "../markets.module.css";
 import {
-  connectToStaging, createStagingSession, getGambitAccess, readStagingTurn, stagingError,
+  chatErrorMessage, connectToStaging, createStagingSession, getGambitAccess, readStagingTurn,
   type GambitAccess, type StagingConnection,
 } from "./aomi-staging";
 import { marketQuestion, type MarketChatContext } from "./market-context";
@@ -17,10 +17,6 @@ import { marketQuestion, type MarketChatContext } from "./market-context";
 // =============================================================================
 // Wallet Gate
 // =============================================================================
-
-function StagingLink({ className }: { className?: string }) {
-  return <a href={STAGING_CHAT_URL} target="_blank" rel="noreferrer" className={className}>Open staging Aomi</a>;
-}
 
 type MarketSelection = { market: MarketChatContext | null; unavailableMarket: boolean };
 
@@ -37,25 +33,25 @@ function WalletGate({ onConnect, connecting, error, market, unavailableMarket }:
   return (
     <main className={`${styles.wrap} chat-gate`} id="main-content" aria-labelledby="chat-gate-title">
       <div className="chat-gate-card">
-        <p className={styles.eyebrow}><span aria-hidden="true" /> STAGING · READ-ONLY</p>
+        <p className="chat-beta">Invite-only beta</p>
         <h1 id="chat-gate-title">Ask <em>Gambit.</em></h1>
-        <p className="chat-gate-copy">Use the wallet linked to your staging Aomi account. You’ll sign a login message, not a transaction.</p>
+        <p className="chat-gate-copy">Find markets, understand the rules, and preview bets without placing them.</p>
         <SelectedMarket market={market} unavailableMarket={unavailableMarket} />
         <div className="chat-gate-actions">
           <button type="button" onClick={onConnect} disabled={connecting} className={styles.primaryButton}>
             {connecting ? "Signing in…" : "Sign in with wallet"} <ArrowRightIcon aria-hidden="true" />
           </button>
-          <StagingLink className={styles.secondaryButton} />
+          <Link href="/" className={styles.secondaryButton}>Explore without signing in</Link>
         </div>
         {error && <p className="chat-error" role="alert">{error}</p>}
-        <p className="chat-gate-note">New to Chat? You’ll need a staging invite code.</p>
+        <p className="chat-gate-note">Use the wallet linked to your Aomi account. Signing in won’t move any funds. New here? Have your invite code ready.</p>
       </div>
     </main>
   );
 }
 
 type SetupAccess = Exclude<GambitAccess, { status: "ready" }> | { status: "error"; message: string };
-type ChatAccess = SetupAccess | { status: "ready" };
+type ChatAccess = SetupAccess | { status: "ready"; positionsConfigured: boolean };
 
 const unlockErrors = {
   invalid_code: "That code did not work. Check it and try again.",
@@ -83,7 +79,7 @@ function GambitSetup({ access, checking, onCheck, onUnlock }: {
       <p className="chat-error" role="alert">{access.message}</p>
       <div className="chat-gate-actions">
         <button type="button" onClick={onCheck} disabled={checking} className={styles.primaryButton}>
-          {checking ? "Checking…" : "Check access"}
+          {checking ? "Checking…" : "Try again"}
         </button>
       </div>
     </section>
@@ -138,7 +134,6 @@ function GambitSetup({ access, checking, onCheck, onUnlock }: {
 interface ChatMsg {
   role: "user" | "assistant";
   content: string;
-  tools?: string[];
   legacyLimitlessData?: boolean;
 }
 
@@ -206,6 +201,45 @@ function renderInline(text: string): React.ReactNode {
 // Chat Interface
 // =============================================================================
 
+const generalStarters = [
+  { title: "Crypto markets", hint: "Which crypto markets are active?", question: "Which crypto markets are active on Limitless?", Icon: ChartBarIcon },
+  { title: "Sports markets", hint: "Which sports markets are open?", question: "Which sports markets are open on Limitless?", Icon: TrophyIcon },
+  { title: "Market prices", hint: "What does a 65¢ price mean?", question: "What does a 65¢ price mean in a prediction market?", Icon: QuestionMarkCircleIcon },
+];
+
+function ChatWelcome({ market, positionsConfigured, busy, onDraft }: {
+  market: MarketChatContext | null;
+  positionsConfigured: boolean;
+  busy: boolean;
+  onDraft: (question: string) => void;
+}) {
+  const starters = market ? [
+    { title: "Explain the rules", hint: "What decides the outcome?", question: marketQuestion(market, "rules"), Icon: DocumentTextIcon },
+    ...(market.previewSide ? [{ title: "Preview a $5 bet", hint: "What could a $5 bet pay?", question: marketQuestion(market, "preview"), Icon: CalculatorIcon }] : []),
+  ] : generalStarters;
+
+  return (
+    <section className="chat-empty" aria-labelledby="chat-welcome-title">
+      <h1 id="chat-welcome-title">{market ? "Ask about this market" : "Ask Gambit"}</h1>
+      <p className="chat-empty-copy">{market
+        ? "Get the rules in plain English, or ask what the prices mean."
+        : "Find markets on Limitless, learn what decides the outcome, or see what a bet could pay."}</p>
+      <p className="chat-starters-label" id="chat-starters-label">Try asking</p>
+      <div className="chat-quick-actions" role="group" aria-labelledby="chat-starters-label">
+        {starters.map(({ title, hint, question, Icon }) => (
+          <button type="button" className="chat-starter" key={title} onClick={() => onDraft(question)} disabled={busy}>
+            <span className="chat-starter-title"><Icon aria-hidden="true" />{title}</span>
+            <span className="chat-starter-hint">{hint}</span>
+          </button>
+        ))}
+      </div>
+      {!market && positionsConfigured && (
+        <button type="button" className="chat-positions" onClick={() => onDraft("Show my positions")} disabled={busy}>Show my positions</button>
+      )}
+    </section>
+  );
+}
+
 function ChatInterface({ connection, onDisconnect, market, unavailableMarket, initialQuestion }: MarketSelection & {
   connection: StagingConnection;
   onDisconnect: () => void;
@@ -241,7 +275,7 @@ function ChatInterface({ connection, onDisconnect, market, unavailableMarket, in
       const result = await getGambitAccess(connection.aomi);
       if (mounted.current) setAccess(result);
     } catch (error) {
-      if (mounted.current) setAccess({ status: "error", message: stagingError(error) });
+      if (mounted.current) setAccess({ status: "error", message: chatErrorMessage(error, "access") });
     } finally {
       accessCheckPending.current = false;
       if (mounted.current) setCheckingAccess(false);
@@ -253,7 +287,9 @@ function ChatInterface({ connection, onDisconnect, market, unavailableMarket, in
   const handleUnlock = useCallback(async (code: string | undefined, signal: AbortSignal) => {
     try {
       await connection.unlockGambit(code, signal);
-      if (mounted.current && !signal.aborted) setAccess({ status: "ready" });
+      if (mounted.current && !signal.aborted) {
+        setAccess((current) => ({ status: "ready", positionsConfigured: current?.status === "disabled" && current.positionsConfigured }));
+      }
     } catch (error) {
       if (!(error instanceof GambitUnlockError) || error.code !== "invite_required") throw error;
       if (mounted.current && !signal.aborted) setAccess({ status: "missing" });
@@ -299,17 +335,16 @@ function ChatInterface({ connection, onDisconnect, market, unavailableMarket, in
 
       if (!result) {
         threadId.current = null;
-        setError("The agent requested an action. This app did not approve or sign it. Your next message starts a new thread.");
+        setError("Gambit stopped this reply because it asked for approval. No transaction was signed or sent.");
         return;
       }
       setMessages(prev => [...prev, {
         role: "assistant",
-        content: result.reply || "Staging did not return a text reply.",
-        tools: result.tools,
+        content: result.reply || "Gambit didn’t return an answer. Try asking again.",
         legacyLimitlessData: currentAccess.legacyLimitlessData && result.tools.length > 0,
       }]);
     } catch (error) {
-      if (mounted.current) setError(stagingError(error));
+      if (mounted.current) setError(chatErrorMessage(error, "reply"));
     } finally {
       activeSession.current = null;
       sending.current = false;
@@ -317,20 +352,10 @@ function ChatInterface({ connection, onDisconnect, market, unavailableMarket, in
     }
   }, [connection, input, market, ready]);
 
-  const { address } = connection;
-  const shortAddr = `${address.slice(0, 6)}...${address.slice(-4)}`;
-  const quickPrompts = market
-    ? [marketQuestion(market, "rules"), ...(market.previewSide ? [marketQuestion(market, "preview")] : [])]
-    : ["What’s active in crypto on Limitless?", "Show the sports market pulse", "Show my positions"];
-
   return (
     <main className="chat-root" id="main-content" aria-label="Gambit Chat">
       <div className={`${styles.wrap} chat-content chat-session`}>
-        <p className="chat-session-status">
-          <span className={`chat-status-dot${error ? " error" : ""}`} aria-hidden="true" />
-          <span>Staging · Read-only</span>
-          <code>{shortAddr}</code>
-        </p>
+        <p className="chat-beta">Chat beta</p>
         <button type="button" onClick={onDisconnect} className={styles.secondaryButton}>Sign out</button>
       </div>
       <p className="chat-access-status" role="status">{accessAnnouncement}</p>
@@ -340,27 +365,15 @@ function ChatInterface({ connection, onDisconnect, market, unavailableMarket, in
         <div className={`${styles.wrap} chat-content chat-messages-inner`}>
           {ready && <SelectedMarket market={market} unavailableMarket={unavailableMarket} />}
           {ready && messages.length === 0 && (
-            <div className="chat-empty">
-              <h1>
-                {market ? "Ask about this market" : "Ask Gambit"}
-              </h1>
-              <p className="chat-empty-copy">Ask about markets, analyze odds, or preview a bet. To see your positions, add your own Limitless credentials in <strong>Library → Gambit → Your secrets</strong>. Never paste API keys into chat. <StagingLink />.</p>
-              <div className="chat-quick-actions">
-                {quickPrompts.map((q) => (
-                  <button type="button" key={q} onClick={() => { setInput(q); inputRef.current?.focus(); }} className={styles.secondaryButton}>
-                    {q}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <ChatWelcome
+              market={market}
+              positionsConfigured={access.positionsConfigured}
+              busy={isRunning}
+              onDraft={(question) => { setInput(question); inputRef.current?.focus(); }}
+            />
           )}
 
-          {error && (
-            <div className="chat-error" role="alert">
-              <p><strong>Staging Chat</strong></p>
-              <p>{error}</p>
-            </div>
-          )}
+          {error && <p className="chat-error" role="alert">{error}</p>}
 
           {messages.map((msg, i) => (
             <div key={i} className={`chat-msg-row ${msg.role}`}>
@@ -370,14 +383,9 @@ function ChatInterface({ connection, onDisconnect, market, unavailableMarket, in
               <div className={`chat-bubble ${msg.role}`}>
                 {msg.role === "assistant" && <div className="chat-sender">Gambit</div>}
                 <div className="chat-bubble-content">
-                  {msg.legacyLimitlessData && <p className="chat-data-warning">Staging release 1 doesn’t fully read the current Limitless format. Verify these results directly on Limitless.</p>}
+                  {msg.legacyLimitlessData && <p className="chat-data-warning">This answer may be missing some market or position data. Double-check the details on Limitless.</p>}
                   {msg.role === "assistant" ? renderContent(msg.content) : <p>{msg.content}</p>}
                 </div>
-                {msg.tools && (
-                  <p className="chat-tool-note">
-                    {msg.tools.length ? `Gambit tools: ${msg.tools.join(", ")}` : "No Gambit tool call recorded for this turn."}
-                  </p>
-                )}
               </div>
               {msg.role === "user" && (
                 <div className="chat-avatar user" aria-hidden="true">
@@ -409,8 +417,8 @@ function ChatInterface({ connection, onDisconnect, market, unavailableMarket, in
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && (e.preventDefault(), handleSend())}
-              aria-label="Staging chat message"
-              placeholder="Ask about markets, odds, or previews…"
+              aria-label="Message Gambit"
+              placeholder={market ? "Ask about this market…" : "Ask a question…"}
               disabled={isRunning}
               className="chat-input"
             />
@@ -421,12 +429,13 @@ function ChatInterface({ connection, onDisconnect, market, unavailableMarket, in
               disabled={!input.trim() || isRunning}
               className="chat-send-btn"
             >
+              Send
               <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 12L3.269 3.126A59.768 59.768 0 0121.485 12 59.77 59.77 0 013.27 20.876L5.999 12zm0 0h7.5" />
               </svg>
             </button>
           </div>
-          <p className="chat-input-note">Gambit · Staging · No order submission</p>
+          <p className="chat-input-note">Gambit can preview bets, but it can’t place them.</p>
         </div>
       </div>}
     </main>
@@ -445,7 +454,7 @@ export default function AomiChat({ market, initialQuestion, unavailableMarket }:
     if (connecting) return;
     const provider = (window as Window & { ethereum?: EIP1193Provider }).ethereum;
     if (!provider) {
-      setError("Enable an Ethereum wallet extension, such as MetaMask or Coinbase Wallet.");
+      setError("No wallet found. Open this page in a browser with a wallet, such as MetaMask or Coinbase Wallet, and try again.");
       return;
     }
     setError(null);
@@ -453,7 +462,7 @@ export default function AomiChat({ market, initialQuestion, unavailableMarket }:
     try {
       setConnection(await connectToStaging(provider));
     } catch (error) {
-      setError(stagingError(error));
+      setError(chatErrorMessage(error, "sign-in"));
     } finally {
       setConnecting(false);
     }

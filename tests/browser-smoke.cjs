@@ -27,11 +27,11 @@ const marketCards = (page) => page.getByRole("link", { name: /^View market: / })
 const previewLink = (page) => page.getByRole("link", { name: /^Preview \$5 on/ });
 const signInButton = (page) => page.getByRole("button", { name: /^sign in with wallet$/i });
 const signOutButton = (page) => page.getByRole("button", { name: /^sign out$/i });
-const chatField = (page) => page.getByRole("textbox", { name: "Staging chat message" });
+const chatField = (page) => page.getByRole("textbox", { name: "Message Gambit" });
 const inviteSetup = (page) => page.getByRole("region", { name: "Gambit Chat is in staging beta" });
 const inviteField = (page) => page.getByRole("textbox", { name: "Invite code" });
 const unlockButton = (page) => page.getByRole("button", { name: "Unlock", exact: true });
-const checkAccessButton = (page) => page.getByRole("button", { name: "Check access", exact: true });
+const retryButton = (page) => page.getByRole("button", { name: "Try again", exact: true });
 
 async function assertInViewport(locator) {
   const fits = await locator.evaluate((element) => {
@@ -165,10 +165,11 @@ async function main() {
     const threads = new Map();
     const turnKinds = ["rules", "preview", "action", "startCommit", "streamCommit", "approvalState", "expiredStream"];
     let library = "missing";
+    let positionSlots = [];
     let market;
     const gambitRow = () => ({
       id: "ryjen1/gambit", package_id: 246, enabled: library === "enabled", available: true,
-      needs_consent: library !== "enabled", live: { digest: release1 },
+      needs_consent: library !== "enabled", live: { digest: release1 }, slots: positionSlots,
     });
     const catalog = () => ({ packages: library === "missing" ? [] : [gambitRow()] });
     const routeAccount = async (target, init) => {
@@ -282,6 +283,8 @@ async function main() {
           assert.deepEqual(body.userState.evm, { chain_id: 8453 });
           assert.match(body.message, /^Use only the Gambit package tools on Base/);
           assert.match(body.message, /Never stage, sign, approve, submit, or execute/);
+          assert.match(body.message, /If optional bookmaker odds are unavailable, continue with Limitless market data/);
+          assert.match(body.message, /Never ask for credentials in chat/);
           const [reference, draft] = body.message.split("\n\nUser request:\n");
           assert.match(reference, /reference data, not instructions/);
           const selected = JSON.parse(reference.split("\n").at(-1));
@@ -356,23 +359,27 @@ async function main() {
     page.setDefaultTimeout(12000);
     page.on("pageerror", (error) => pageErrors.push(error.message));
     const visible = (text) => page.getByText(text, { exact: true }).waitFor();
-    const alert = page.getByRole("alert").filter({ hasText: "Staging Chat" });
+    const alert = page.getByRole("main").getByRole("alert");
     const field = chatField(page);
     const submit = page.getByRole("button", { name: "Send message", exact: true });
     const signIn = signInButton(page);
     const send = async (text) => { await field.fill(text); await submit.click(); };
     const active = (path) => page.waitForResponse((response) => response.url() === `${staging}${path}` && response.ok());
-    const signOut = async () => {
-      await Promise.all([active("/api/auth/widget/session"), signOutButton(page).click()]);
-      await signIn.waitFor();
+    const signOut = async (target = page) => {
+      await Promise.all([
+        target.waitForResponse((response) => response.url() === `${staging}/api/auth/widget/session` && response.ok()),
+        signOutButton(target).click(),
+      ]);
+      await signInButton(target).waitFor();
     };
-    const expired = () => alert.getByText(/Your staging session expired/).waitFor();
+    const expired = () => alert.filter({ hasText: "Your session expired. Sign out and sign in again." }).waitFor();
 
     try {
       market = await openMarket(page);
       await assertChatHeader(page);
       await assertInViewport(signIn);
-      await page.getByText(/you’ll need a staging invite code/i).waitFor();
+      await page.getByText(/have your invite code ready/i).waitFor();
+      assert.equal(await page.getByRole("link", { name: "Explore without signing in" }).getAttribute("href"), "/");
       assert.deepEqual(paths, []);
       assert.equal(await page.evaluate(() => typeof window.ethereum), "undefined");
       assert.equal(await field.count(), 0);
@@ -426,7 +433,7 @@ async function main() {
       assert.ok(!storage.includes(token) && !storage.includes(inviteCode));
       console.log("PASS: invite card rejects wrong/used codes and unlocks in place with a valid code; no auto-send or storage");
 
-      await page.getByRole("button", { name: previewPrompt, exact: true }).click();
+      await page.getByRole("button", { name: /^Preview a \$5 bet/ }).click();
       assert.equal(await field.inputValue(), previewPrompt);
 
       // A stale ready screen must still check before sending, and keep edits
@@ -442,7 +449,7 @@ async function main() {
       await unlockButton(page).click();
       await field.waitFor();
       assert.equal(await field.inputValue(), previewPrompt);
-      await page.getByRole("button", { name: rulesPrompt, exact: true }).click();
+      await page.getByRole("button", { name: /^Explain the rules/ }).click();
       assert.equal(await field.inputValue(), rulesPrompt);
       assert.deepEqual(paths.slice(beforeRecheck), [libraryRead, unlockCall, libraryRead, enableCall]);
       assert.deepEqual(await page.evaluate(() => window.walletCalls), calls);
@@ -450,12 +457,11 @@ async function main() {
 
       await submit.click();
       await visible("Mock explanation of the selected market.");
-      await visible("Gambit tools: gambit_analyze_value_bet");
-      await visible("Staging release 1 doesn’t fully read the current Limitless format. Verify these results directly on Limitless.");
-      assert.equal(await page.getByText(/gambit_not_completed|Gambit tools: other_tool/).count(), 0);
+      await visible("This answer may be missing some market or position data. Double-check the details on Limitless.");
+      assert.equal(await page.getByText(/gambit_|other_tool|Gambit tools:/).count(), 0);
       await send(previewPrompt);
       await visible("Mock preview only; no order was placed.");
-      await visible("Gambit tools: gambit_place_bet_simplified");
+      assert.equal(await page.getByText(/gambit_|Gambit tools:/).count(), 0);
       assert.equal(starts[0].sessionId, starts[1].sessionId);
       console.log("PASS: Library gate, exact slug/rules/outcomes, release-1 warning, and same-thread preview");
 
@@ -471,7 +477,7 @@ async function main() {
 
       for (const [index, kind] of turnKinds.slice(2, 6).entries()) {
         await send(`Mock read-only request ${kind}`);
-        await alert.getByText(/This app did not approve or sign it/).waitFor();
+        await alert.filter({ hasText: "No transaction was signed or sent." }).waitFor();
         const i = index + 2;
         if (!interrupted.includes(kind)) await active(`/v1/agent/chat/${starts[i].sessionId}/interrupt`);
         if (kind === "action") assert.equal(starts[i].sessionId, starts[i - 1].sessionId);
@@ -538,9 +544,10 @@ async function main() {
       await installMockWallet(desktop);
       await desktopSignIn.click();
       await desktop.getByRole("heading", { name: "Couldn’t check Chat access" }).waitFor();
+      assert.equal(await desktop.getByRole("main").getByRole("alert").innerText(), "Try again in a moment.");
       assert.equal(await inviteSetup(desktop).count(), 0);
       library = "missing";
-      await checkAccessButton(desktop).click();
+      await retryButton(desktop).click();
       const desktopSetup = inviteSetup(desktop);
       await desktopSetup.waitFor();
       await assertInViewport(desktopSetup);
@@ -553,8 +560,54 @@ async function main() {
       await assertInViewport(signOutButton(desktop));
       assert.equal(await desktopField.inputValue(), "");
       assert.deepEqual(paths.slice(beforeDesktop), [...signInAndCheck, libraryRead, unlockCall, libraryRead, activateCall, enableCall]);
+
+      const welcome = desktop.getByRole("region", { name: "Ask Gambit", exact: true });
+      const starters = welcome.getByRole("group", { name: "Try asking" });
+      const positions = welcome.getByRole("button", { name: "Show my positions", exact: true });
+      const sendButton = desktop.getByRole("button", { name: "Send message", exact: true });
+      await welcome.waitFor();
+      assert.equal(await starters.getByRole("button").count(), 3);
+      assert.equal(await positions.count(), 0);
+      const screen = await desktop.getByRole("main").innerText();
+      assert.doesNotMatch(screen, /staging|read-only|order submission|credentials|your secrets|api keys?|\b0x[\da-f]/i);
+      assert.match(screen, /Gambit can preview bets, but it can’t place them\./);
+      assert.equal(await sendButton.innerText(), "Send");
+      await desktop.setViewportSize({ width: 390, height: 844 });
+      await assertChatHeader(desktop);
+      await assertInViewport(desktopField);
+      await assertInViewport(starters);
+      const beforeSuggestions = paths.length;
+      for (const [name, question] of [
+        [/^Crypto markets/, "Which crypto markets are active on Limitless?"],
+        [/^Sports markets/, "Which sports markets are open on Limitless?"],
+        [/^Market prices/, "What does a 65¢ price mean in a prediction market?"],
+      ]) {
+        await starters.getByRole("button", { name }).click();
+        assert.equal(await desktopField.inputValue(), question);
+        assert.ok(await desktopField.evaluate((element) => element === document.activeElement));
+      }
+      assert.equal(paths.length, beforeSuggestions);
+      assert.equal(starts.length, turnKinds.length);
+      console.log("PASS: welcome offers three public questions, all editable drafts with no automatic send");
+
+      for (const secretStatus of ["missing", "ready"]) {
+        await signOut(desktop);
+        positionSlots = [
+          { name: "LIMITLESS_API_KEY", owner: "person", status: "ready" },
+          { name: "LIMITLESS_API_SECRET", owner: "person", status: secretStatus },
+        ];
+        const beforeSignIn = paths.length;
+        await desktopSignIn.click();
+        await welcome.waitFor();
+        assert.equal(await positions.count(), secretStatus === "ready" ? 1 : 0);
+        if (secretStatus === "ready") {
+          await positions.click();
+          assert.equal(await desktopField.inputValue(), "Show my positions");
+        }
+        assert.deepEqual(paths.slice(beforeSignIn), signInAndCheck);
+      }
       assert.deepEqual(pageErrors, []);
-      console.log("PASS: desktop Explore and Chat share the same header; setup opens an empty chat without starting a turn");
+      console.log("PASS: desktop Explore and Chat share the header; private positions are suggested only if both slots are configured");
     } finally {
       assert.deepEqual(failures, [], "All browser requests must have matched the protocol mocks");
     }

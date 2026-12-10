@@ -14,6 +14,7 @@ npm run dev
 1. Open [localhost:3000](http://localhost:3000). Browse a category from Limitless or search for a topic, then open a market. A group lists its individual outcomes; open one to see its own price and settlement rules.
 2. Select **Ask Gambit** to draft a question about the selected market. A price preview, where available, is also a draft. Nothing is sent until you press **Send**.
 3. Chat uses [staging Aomi](https://staging.aomi.chat). Sign in with your linked wallet. If prompted, enter the invite code from the person who shared Gambit and select **Unlock**. Chat opens on the same page, and your draft isn’t sent until you press **Send**. The wallet prompt signs a login message, not a transaction.
+4. Try a suggested question or write your own. Market questions don’t need any further setup. **Show my positions** is optional and uses your Limitless account, not the wallet you signed in with.
 
 Explore fetches public Limitless data server-side. Categories and markets come from the provider, not a seasonal list in the frontend. Search labels related results, and an unavailable feed is not shown as an empty one. Market quotes are indicative prices per $1 share, not guaranteed fills or a spot-price feed.
 
