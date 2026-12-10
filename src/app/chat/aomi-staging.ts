@@ -11,7 +11,7 @@ import { base } from "viem/chains";
 import type { MarketChatContext } from "./market-context";
 
 export const STAGING_CHAT_URL = "https://staging.aomi.chat";
-export const GAMBIT_PACKAGE = "ryjen1/gambit";
+const GAMBIT_PACKAGE = "ryjen1/gambit";
 const LEGACY_LIMITLESS_RELEASE = "8a8622d0e7aa3570136ba005bb5be30d6957645215e18c0baf8de50d1ad0ef0e";
 
 export type StagingConnection = {

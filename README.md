@@ -13,11 +13,11 @@ npm run dev
 
 1. Open [localhost:3000](http://localhost:3000). Browse a category from Limitless or search for a topic, then open a market. A group lists its individual outcomes; open one to see its own price and settlement rules.
 2. Select **Ask Gambit** to draft a question about the selected market. A price preview, where available, is also a draft. Nothing is sent until you press **Send**.
-3. Chat uses [staging Aomi](https://staging.aomi.chat). Sign in with your account’s linked wallet. If Chat shows a setup card, open staging Aomi with the same wallet, activate `ryjen1/gambit` in **Library** with a staging invite if needed, and turn it on. Back in Gambit, select **Check access**. This keeps your draft unsent. The wallet prompt signs a login message, not a transaction.
+3. Chat uses [staging Aomi](https://staging.aomi.chat). Sign in with your account’s linked wallet. If Chat asks for an activation code, get one from the person who invited you. In staging Aomi, sign in with the same wallet, enter the code under **Library → Activate package**, and turn on Gambit. If Gambit is already in your Library, just turn it on. Back in Gambit, select **Check access**. Your draft isn’t sent until you press **Send**. The wallet prompt signs a login message, not a transaction.
 
 Explore fetches public Limitless data server-side. Categories and markets come from the provider, not a seasonal list in the frontend. Search labels related results, and an unavailable feed is not shown as an empty one. Market quotes are indicative prices per $1 share, not guaranteed fills or a spot-price feed.
 
-**Staging status:** Gambit `0.1.1` (release 2) is live and unlisted on staging. New testers need a staging invite. Explore reads Limitless directly and doesn’t depend on Aomi. See the [validation record](plugin/README.md#verification-output) and [release 1 limitations](plugin/README.md#staging-release-1) for older replies.
+**Staging status:** Gambit `0.1.1` (release 2) is live and unlisted on staging. New Chat testers need an activation code. Explore reads Limitless directly and doesn’t depend on Aomi. See the [validation record](plugin/README.md#verification-output) and [release 1 limitations](plugin/README.md#staging-release-1) for older replies.
 
 ## Aomi plugin
 

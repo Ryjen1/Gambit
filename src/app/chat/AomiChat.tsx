@@ -9,7 +9,7 @@ import { marketHref } from "@/lib/limitless-market";
 import styles from "../markets.module.css";
 import {
   connectToStaging, createStagingSession, getGambitAccess, readStagingTurn, stagingError,
-  GAMBIT_PACKAGE, STAGING_CHAT_URL, type GambitAccess, type StagingConnection,
+  STAGING_CHAT_URL, type GambitAccess, type StagingConnection,
 } from "./aomi-staging";
 import { marketQuestion, type MarketChatContext } from "./market-context";
 
@@ -47,7 +47,7 @@ function WalletGate({ onConnect, connecting, error, market, unavailableMarket }:
           <StagingLink className={styles.secondaryButton} />
         </div>
         {error && <p className="chat-error" role="alert">{error}</p>}
-        <p className="chat-gate-note">New here? After sign-in, we’ll help you turn on Gambit in your Aomi Library.</p>
+        <p className="chat-gate-note">Chat is in invite-only beta. If you haven’t activated Gambit yet, you’ll need an activation code.</p>
       </div>
     </main>
   );
@@ -64,23 +64,23 @@ function GambitSetup({ access, checking, hasDraft, onCheck }: {
 }) {
   if (!access) return <p className="chat-loading">Checking your Aomi Library…</p>;
 
-  const needsInvite = access.status === "missing";
+  const needsCode = access.status === "missing";
   return (
     <section className="chat-setup-card" aria-labelledby="chat-setup-title">
       <p className={styles.eyebrow}><span aria-hidden="true" /> SIGNED IN</p>
-      <h1 id="chat-setup-title">{access.status === "error" ? "Couldn’t check Chat access" : needsInvite ? "Set up Gambit Chat" : "Turn on Gambit"}</h1>
+      <h1 id="chat-setup-title">{access.status === "error" ? "Couldn’t check Chat access" : needsCode ? "Activation code required" : "Turn on Gambit"}</h1>
       {access.status === "error" ? <p className="chat-error" role="alert">{access.message}</p> : (
         <>
-          <p>{needsInvite ? "You need a staging invite to add Gambit to your Aomi Library." : "Gambit is in your Aomi Library. Turn it on before you send a message."}</p>
+          <p>{needsCode ? "Use your activation code to add Gambit to your Aomi Library." : "Gambit is in your Aomi Library. Turn it on before you send a message."}</p>
           <ol>
             <li>Open staging Aomi and sign in with the same wallet.</li>
             <li>
-              {needsInvite ? <>In <strong>Library</strong>, choose <strong>Activate package</strong> and enter your invite code. Then turn on</> : <>In <strong>Library</strong>, turn on</>}{" "}
-              <strong>Gambit</strong> (<code>{GAMBIT_PACKAGE}</code>).
+              In <strong>Library</strong>, {needsCode && <>choose <strong>Activate package</strong> and enter your activation code. Then </>}
+              turn on <strong>Gambit</strong>.
             </li>
             <li>Come back here and select <strong>Check access</strong>.</li>
           </ol>
-          {needsInvite && <p className="chat-setup-hint">No invite code? Ask the person who shared Gambit with you.</p>}
+          {needsCode && <p className="chat-setup-hint">No code? Ask the person who shared Gambit with you. You can still <Link href="/">browse markets without a code</Link>.</p>}
         </>
       )}
       <div className="chat-gate-actions">
@@ -216,7 +216,8 @@ function ChatInterface({ connection, onDisconnect, market, unavailableMarket, in
   const ready = access?.status === "ready";
   const accessAnnouncement = checkingAccess || !access ? "Checking your Aomi Library…"
     : ready ? "Gambit Chat is ready."
-    : access.status === "error" ? "" : "Gambit needs setup in your Aomi Library.";
+    : access.status === "missing" ? "An activation code is required for Gambit Chat."
+    : access.status === "disabled" ? "Turn on Gambit in your Aomi Library." : "";
 
   useEffect(() => {
     const pane = messagesRef.current;

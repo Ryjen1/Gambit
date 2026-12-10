@@ -22,7 +22,7 @@ const previewLink = (page) => page.getByRole("link", { name: /^Preview \$5 on/ }
 const signInButton = (page) => page.getByRole("button", { name: /^sign in with wallet$/i });
 const signOutButton = (page) => page.getByRole("button", { name: /^sign out$/i });
 const chatField = (page) => page.getByRole("textbox", { name: "Staging chat message" });
-const inviteSetup = (page) => page.getByRole("region", { name: "Set up Gambit Chat" });
+const inviteSetup = (page) => page.getByRole("region", { name: "Activation code required" });
 const checkAccessButton = (page) => page.getByRole("button", { name: "Check access", exact: true });
 
 async function assertInViewport(locator) {
@@ -320,6 +320,7 @@ async function main() {
       market = await openMarket(page);
       await assertChatHeader(page);
       await assertInViewport(signIn);
+      await page.getByText(/you’ll need an activation code/i).waitFor();
       assert.deepEqual(paths, []);
       assert.equal(await page.evaluate(() => typeof window.ethereum), "undefined");
       assert.equal(await field.count(), 0);
@@ -333,6 +334,8 @@ async function main() {
       await setup.getByText(/sign in with the same wallet/).waitFor();
       await setup.getByText(/Your draft hasn’t been sent/).waitFor();
       assert.equal(await setup.getByRole("link", { name: "Open staging Aomi" }).getAttribute("href"), staging);
+      assert.equal(await setup.getByRole("link", { name: "browse markets without a code" }).getAttribute("href"), "/");
+      assert.doesNotMatch(await setup.innerText(), /ryjen1|github/i);
       assert.equal(await field.count(), 0);
       await assertInViewport(checkAccessButton(page));
       const calls = await page.evaluate(() => window.walletCalls);
@@ -356,7 +359,7 @@ async function main() {
       await checkAccessButton(page).click();
       const turnOn = page.getByRole("region", { name: "Turn on Gambit" });
       await turnOn.waitFor();
-      assert.equal(await turnOn.getByText("Activate package", { exact: true }).count(), 0);
+      assert.doesNotMatch(await turnOn.innerText(), /Activate package|activation code|ryjen1|github/i);
       library = "enabled";
       await checkAccessButton(page).click();
       await field.waitFor();
